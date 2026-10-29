@@ -71,7 +71,7 @@ def print_rows(rows):
     print(header)
     print("-" * len(header))
     for row in rows:
-        print(f"{row['threshold']:>6} {row['IoU']:>7.4f} {row['nIoU']:>7.4f} "
+        print(f"{row['threshold']:>6.4g} {row['IoU']:>7.4f} {row['nIoU']:>7.4f} "
               f"{row['Pd']:>7.4f} {row['Pd_overlap']:>7.4f} "
               f"{row['Fa_x1e6']:>11.1f}")
     summary = curve_summary(rows)
