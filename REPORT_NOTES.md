@@ -3,19 +3,20 @@
 All numbers are on the SIRST **validation** split (85 images, 110 targets) unless marked.
 Thresholds, cutoffs, filters and model settings were all chosen on val, so val numbers are
 optimistic; the held-out test split (128 images) is evaluated once by `final_test.py`.
-Day-by-day details and every decision are in `RESULTS.md`.
+Every step and decision is logged in `RESULTS.md`.
 
 ## Setup
 
 - Dataset: SIRST, 426 image/mask pairs (Misc_111 excluded: image/mask size mismatch; masks
-  never resized). Fixed split (seed 42) by image: train 213 / val 85 / test 128.
-- Metrics: Pd = fraction of GT targets whose centroid has a predicted component centroid
-  within 3 px (one-to-one greedy matching); Fa = false-alarm pixels / all pixels (x1e-6), where
-  false-alarm pixels are the pixels of unmatched predicted components; IoU pooled over pixels;
-  nIoU = mean per-image IoU. Pd_overlap (any overlap) is a lenient diagnostic.
+  never resized). Fixed split by image (seed 42): train 213 / val 85 / test 128.
+- Metrics: **Pd** = fraction of GT targets with a predicted component centroid within 3 px of
+  the target centroid (one-to-one greedy matching). **Fa** = false-alarm pixels / all pixels
+  (x1e-6), where false-alarm pixels are the pixels of unmatched predicted components. IoU is
+  pooled over pixels; nIoU = mean per-image IoU. Pd_overlap (any overlap) is a lenient diagnostic.
 - Headline: Fa linearly interpolated at Pd = 0.95 / 0.90 / 0.85 along each method's
   Pd-vs-Fa sweep (>= 12 operating points; lowest-Fa crossing), plus best nIoU.
-- Goal: at Pd >= 0.95, Fa <= ~480e-6 (10x below the baseline at threshold 25, Fa 4789 on val).
+- Goal: at Pd >= 0.95, Fa <= ~480e-6 (10x below the baseline at threshold 25: Pd 0.964,
+  Fa 4789 on val).
 
 ## Summary table (val)
 
@@ -31,18 +32,23 @@ Day-by-day details and every decision are in `RESULTS.md`.
 | white top-hat 15 | 12433.7 | 8397.6 | 4308.6 | 0.482 |
 | multi-scale + area filter (min 8, max 50) | 1398.4 | 135.9 | 65.5 | 0.553 |
 | multi-scale + area filter (max 50 only) | 2324.1 | 191.6 | 66.1 | 0.510 |
-| multi-scale candidates + gradient boosting | 160.2 | 9.5 | 3.4 | 0.631 |
-| multi-scale candidates + tiny CNN | 484.9 | 131.2 | 4.2 | 0.605 |
-| multi-scale candidates + GBM/CNN mean (**final**) | **88.6** | **8.8** | 8.3 | **0.634** |
+| multi-scale candidates + gradient boosting (GBM) | 160.2 | 9.5 | 3.4 | 0.631 |
+| multi-scale candidates + tiny CNN (patch only) | 484.9 | 131.2 | 4.2 | 0.605 |
+| multi-scale candidates + mean(GBM, CNN) | 88.6 | 8.8 | 8.3 | 0.634 |
+| multi-scale candidates + CNN with handcrafted features | 17.9 | 10.2 | 9.3 | 0.656 |
+| multi-scale candidates + mean(GBM, CNN with features) (**final**) | 22.6 | **5.8** | **5.5** | **0.665** |
+
+"not reached": the sweep never reaches Pd 0.95.
 
 Published deep models (ACM, ALCNet, DNANet) are cited from their papers as reported on their
-own SIRST splits and were not re-run here (no GPU); they are not directly comparable to this
-split.
+own SIRST splits. They were not re-run here (no GPU), and their numbers are not directly
+comparable to this split.
 
 ## Ablation (val)
 
-Stages are cumulative; the area filter and the learned rejectors are alternative second stages
-on the same multi-scale candidates.
+Candidate stages are cumulative. The area filter and the learned rejectors are alternative
+second stages on the same multi-scale candidates (the learned rejectors use sigma 2.0
+candidates without the area filter).
 
 | stage | Fa@Pd0.95 | Fa@Pd0.90 | best nIoU |
 |---|---|---|---|
@@ -53,103 +59,139 @@ on the same multi-scale candidates.
 | + gradient boosting (instead of area filter) | 160.2 | 9.5 | 0.631 |
 | + tiny CNN (instead of GBM) | 484.9 | 131.2 | 0.605 |
 | + GBM and CNN averaged | 88.6 | 8.8 | 0.634 |
+| + CNN with handcrafted features | 17.9 | 10.2 | 0.656 |
+| + GBM and CNN-with-features averaged (final) | 22.6 | 5.8 | 0.665 |
 
-\* chosen on val; on train it never reaches Pd 0.95 (deletes tiny targets), see below.
+\* chosen on val; on train it never reaches Pd 0.95 (it deletes tiny targets), see below.
 
 ## Final configuration
 
-`outputs/final_config.json`:
-- Candidates: multi-scale normalized ring contrast, (outer, inner) = (9,3), (15,5), (21,7),
-  min_std 2.0, pixelwise max; threshold sigma 2.0; 8-connected components.
-- Rejector: mean of (a) numpy histogram gradient boosting on 23 handcrafted component features
-  (`src/models/gbm_multiscale_ring.json`, 144 trees, depth 3) and (b) a tiny numpy CNN on 32x32
-  normalized patches (`src/models/tiny_cnn.npz`, 6,577 parameters).
-- Keep components with mean probability >= 0.69 (chosen on val as the lowest-Fa cutoff with
-  Pd >= 0.95).
-- Val operating point: Pd 0.955 (105/110), Pd_overlap 0.982, Fa 92.4e-6, IoU 0.552,
-  nIoU 0.619. That is 52x below the baseline's Fa at threshold 25 (4789) and 48x below the
-  baseline's interpolated Fa@0.95 (4447).
-- CPU time per image (single process, val mean): candidates 7.4 ms + features/GBM 38.7 ms +
-  patches/CNN 136.2 ms = ~182 ms. A GBM-only variant (Fa@0.95 160) costs ~46 ms/image.
+`outputs/final_config.json` (written by `finalize.py`):
+- **Candidates**: multi-scale normalized ring contrast. At each scale (outer, inner) =
+  (9,3), (15,5), (21,7), contrast = (pixel - ring mean) / max(ring std, 2.0), where the ring is
+  the outer window minus the inner block. Take the pixelwise max over scales, threshold at
+  sigma 2.0, then 8-connected components.
+- **Rejector**: mean of two probabilities per component:
+  - GBM: numpy histogram gradient boosting on 23 handcrafted features
+    (`src/models/gbm_multiscale_ring.json`, 144 trees, depth 3);
+  - CNN: tiny numpy CNN on the 32x32 normalized patch, with the same 23 features joined at the
+    dense layer (`src/models/tiny_cnn_features.npz`, 6,801 parameters).
+- **Cutoff 0.80**, chosen on val as the lowest Fa with Pd >= 0.96 (one target of margin above
+  0.95), middle of the tied range 0.79-0.805.
+- **Val operating point**: Pd 0.964 (106/110), Pd_overlap 0.991, **Fa 27.3e-6**, IoU 0.587,
+  nIoU 0.659. This is the same Pd as the baseline at threshold 25, with **175x lower Fa**
+  (4789 -> 27.3). On the interpolated headline, Fa@0.95 is 22.6 vs 4447 (~197x).
+- **CPU time per image** (single process, val mean): candidates 9.5 ms + features/GBM 54.7 ms +
+  patches/CNN 153.8 ms = **~218 ms**. The GBM-only variant (Fa@0.95 160) needs ~46 ms/image.
 
-Test: run `python final_test.py` once (prints the operating point at the val cutoff, the
-Pd-vs-Fa sweep, and the baseline on the same split).
+Test: run `python final_test.py` once. It prints the operating point at the val cutoff, the
+Pd-vs-Fa sweep and the baseline on the same split.
 
 ## What worked
 
-1. **Ring background.** Excluding the central 5x5 block from the background mean/std stops a
-   target from inflating its own std, which was the failure of plain normalized contrast
-   (nIoU 0.317 -> 0.418) and gave 6x lower Fa at Pd 0.90 than the baseline.
-2. **Multi-scale max** over three ring sizes: another 2x at Pd 0.90 and recovered nIoU (0.510),
+1. **Ring background.** Leaving the central 5x5 block out of the background mean/std means a
+   target can no longer inflate its own std. That was the failure of plain normalized contrast;
+   fixing it raised nIoU from 0.317 to 0.418 and gave 6x lower Fa than the baseline at Pd 0.90.
+2. **Multi-scale max over three ring sizes.** Another 2x at Pd 0.90, and nIoU back to 0.510,
    because each target size gets a ring that fits it.
-3. **Learned false-alarm rejection** on low-threshold candidates: the main gain. The GBM cuts
-   Fa@0.95 16x relative to the multi-scale candidates alone. Most-used features: number of
-   candidates in the image, contrast / local std, peak - ring mean, distance to border, peak
-   intensity, rank of the candidate's peak score within the image.
-4. **Averaging GBM and CNN**: the patch-only CNN is weaker alone (no image context) but makes
-   different errors; the average halves Fa@0.95 relative to the GBM.
+3. **Learned false-alarm rejection on low-threshold candidates.** This is the main gain. The
+   GBM alone cuts Fa@0.95 16x relative to the multi-scale candidates. Its most-used features:
+   - number of candidates in the image
+   - contrast / local std
+   - peak minus ring mean
+   - distance to border
+   - peak intensity
+   - rank of the candidate's peak score within its image
+4. **CNN + features, averaged with the GBM.** The patch-only CNN is weaker than the GBM (it has
+   no image context). Giving it the handcrafted features makes it the strongest single model.
+   Averaging it with the GBM gives the smoothest, most stable Pd-vs-Fa curve.
 
 ## What did not work
 
-- **Normalized contrast with a full window** (window 15, std floor 2): better than baseline at
-  Pd 0.80-0.92 but no better at Pd >= 0.95, and much lower nIoU, because the target is inside
-  its own std window.
+- **Normalized contrast with a full window** (window 15, std floor 2). Better than the baseline
+  at Pd 0.80-0.92, but no better at Pd >= 0.95, and much lower nIoU, because the target sits
+  inside its own std window.
 - **Gray-level ring difference** (no std normalization): same as the baseline.
-- **White top-hat** (5/9/15): worse than the baseline at every Pd, though top-hat 9 gives the
-  best mask shape among hand-crafted methods (nIoU 0.543).
-- **Hand area filter**: the val-optimal min area (8 px) does not transfer: on train it removes
+- **White top-hat** (5/9/15): worse than the baseline at every Pd. Top-hat 9 does give the best
+  mask shape of the hand-crafted methods (nIoU 0.543).
+- **Hand area filter.** The val-optimal min area (8 px) does not transfer: on train it removes
   small real targets and Pd never reaches 0.95. Only a max-area cap helps a little on both
   splits (-8% val, -13% train). The classifier handles area better.
+- **Choosing the cutoff exactly at Pd >= 0.95** puts the operating point on a cliff edge.
+  One lost target there drops Pd below 0.95, and run 15's curve shows a single component
+  moving Fa by 4x. The final cutoff therefore keeps a one-target margin.
 
 ## Blob merging (centroid Pd < overlap Pd)
 
-At low thresholds the target's component merges with adjacent clutter, so the merged
-component's centroid is > 3 px from the target centroid: the target counts as missed by the
-centroid rule although it is covered (Pd_overlap 1.0 while centroid Pd is 0.95-0.97 for the
-baseline at thresholds 8-14). The same effect caps the learned pipeline: the sigma-2.0
-candidates reach centroid Pd 0.973 (107/110) on val while Pd_overlap is 1.0, so 3 targets are
-lost before the classifier. Two of the 5 targets missed at the final operating point are large
-(194 and 210 px), where fragmentation or merging moves the centroid. Blob refinement (splitting
-components around local maxima) was in the original plan but not done in this run.
+At low thresholds a target's component merges with nearby clutter. The merged component's
+centroid then lies more than 3 px from the target centroid, so the centroid rule counts the
+target as missed although it is covered. For the baseline at thresholds 8-14, Pd_overlap is 1.0
+while centroid Pd is only 0.95-0.97.
+
+The same effect limits the learned pipeline:
+- The sigma-2.0 candidates reach centroid Pd 0.973 (107/110) on val while Pd_overlap is 1.0,
+  so 3 targets are lost before the classifier sees them.
+- At the final operating point, 3 of the 4 misses are large bright targets (121-210 px). For
+  these, fragmentation or merging moves the component centroid.
+
+Blob refinement (splitting components around local maxima, or using the peak instead of the
+centroid) is the clear next step. It was in the original plan but not done in this run.
 
 ## Breakdown at the final operating point (val)
 
-`breakdown.py` -> `outputs/metrics/breakdown_val.csv`. Contrast = target peak minus mean of a
-3-6 px ring; tercile edges 65.7 and 105.1 gray levels. Small groups: one target in the <10 px
-group is 10 percentage points.
+`breakdown.py` -> `outputs/metrics/breakdown_val.csv`.
+- Contrast = target peak minus the mean of a ring 3-6 px around the target; tercile edges are
+  65.7 and 105.1 gray levels.
+- Groups are small: one target in the <10 px group is 10 percentage points.
 
 | group | targets | Pd (final) | Pd (baseline thr 25) |
 |---|---|---|---|
-| size <10 px | 10 | 0.900 | 1.000 |
-| size 10-30 px | 65 | 0.969 | 0.985 |
-| size >30 px | 35 | 0.943 | 0.914 |
-| contrast low | 37 | 0.946 | 0.919 |
-| contrast mid | 36 | 0.972 | 1.000 |
+| size <10 px | 10 | 1.000 | 1.000 |
+| size 10-30 px | 65 | 0.985 | 0.985 |
+| size >30 px | 35 | 0.914 | 0.914 |
+| contrast low | 37 | 1.000 | 0.919 |
+| contrast mid | 36 | 0.944 | 1.000 |
 | contrast high | 37 | 0.946 | 0.973 |
-| all | 110 | 0.955 | 0.964 |
+| all | 110 | 0.964 | 0.964 |
 
-The final pipeline gives up ~1 point of Pd against the baseline at threshold 25 in exchange for
-52x fewer false-alarm pixels; its misses are spread over sizes and contrasts rather than
-concentrated in faint targets.
+The final pipeline detects every low-contrast and every tiny val target. Its misses are large
+extended targets, which is the blob-merging/centroid issue above, not a sensitivity issue.
 
 ## Limitations
 
-- Single-frame only: no temporal information (tracking, multi-frame accumulation), which real
-  IRST systems use to suppress clutter further.
-- Small dataset: 110 val targets, so 1 target = 0.9 Pd points; the Pd 0.95 operating point is
-  decided by one or two targets, and selecting several settings on val makes val optimistic.
-- No GPU: no deep segmentation model was trained or retrained; published ACM/ALCNet/DNANet
+- **Single frame only.** No temporal information (tracking, multi-frame accumulation), which
+  real IRST systems use to suppress clutter further.
+- **Small dataset.** Val has 110 targets, so 1 target = 0.9 Pd points, and the Pd 0.95/0.96
+  operating points depend on one or two targets. Many settings were selected on val, so val
+  numbers are optimistic; only the test run is unbiased.
+- **No GPU.** No deep segmentation model was trained or retrained. Published ACM/ALCNet/DNANet
   numbers are cited as reported, not re-run, and use different splits.
-- sklearn/LightGBM/PyTorch were not available, so the GBM and CNN are small numpy
-  implementations (tested, but simpler than the library versions).
-- Generalization to NUDT-SIRST / IRSTD-1k was not evaluated: `data_extra/` does not exist.
-- Fa counts whole components; a large false component near a target is a single false alarm of
-  many pixels, so Fa is sensitive to component size.
+- **Small library-free implementations.** sklearn, LightGBM and PyTorch were not available, so
+  the GBM and CNN are small numpy implementations. They are tested (including a numerical
+  gradient check) but simpler than library versions.
+- **CNN training not converged.** The CNN-with-features trained the full 60 epochs; its val
+  loss was still improving (best at epoch 56), so early stopping never triggered.
+- **No generalization test.** NUDT-SIRST and IRSTD-1k were not evaluated, because `data_extra/`
+  does not exist.
+- **Fa counts whole components.** One large false component near a target counts as many
+  false-alarm pixels, so Fa is sensitive to component size.
 
 ## Figures and files
 
-- `outputs/figures/pd_fa_val.png`: Pd vs Fa (log axis), all runs.
-- `outputs/figures/pd_fa_val_key.png`: Pd vs Fa, ablation methods only.
-- `outputs/metrics/summary_val.csv`, `ablation_val.csv`, `breakdown_val.csv`,
+- Figures:
+  - `outputs/figures/pd_fa_val.png`: Pd vs Fa (log axis), all runs.
+  - `outputs/figures/pd_fa_val_key.png`: Pd vs Fa, ablation methods and the final pipeline.
+- Tables: `outputs/metrics/summary_val.csv`, `ablation_val.csv`, `breakdown_val.csv`, and
   `results_NN_<name>_<split>.csv` (one per run).
-- Models: `src/models/gbm_multiscale_ring.json`, `src/models/tiny_cnn.npz`.
+- Models: `src/models/gbm_multiscale_ring.json`, `src/models/tiny_cnn_features.npz`, plus
+  `tiny_cnn.npz` (patch-only CNN, used in the ablation).
+- Scripts:
+  - `run_sweep.py`: threshold sweeps
+  - `tune_area_filter.py`: area filter search
+  - `train_gbm.py`: GBM training
+  - `train_cnn.py`: CNN training
+  - `finalize.py`: final config and cutoff
+  - `breakdown.py`: Pd by size and contrast
+  - `summarize.py`: running table and figures
+  - `ablation.py`: ablation table
+  - `final_test.py`: test evaluation (run once)

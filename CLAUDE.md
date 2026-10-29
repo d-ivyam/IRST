@@ -8,14 +8,27 @@ Constraints: no GPU (CPU only), about 1 month total (from late Oct 2026).
 ## Code layout
 - src/detector.py: calculate_local_contrast (image - 15x15 local mean, clipped at 0),
   calculate_normalized_contrast ((image - local mean) / max(local std, min_std), clipped at 0),
+  calculate_ring_contrast / calculate_ring_difference (ring = outer window minus inner block),
+  calculate_multiscale_ring_contrast (max over (9,3),(15,5),(21,7)), calculate_tophat,
   suppress_border, detect_targets
+- src/components.py: component-level metrics (equal to src/evaluation; filters/classifiers only
+  choose which components to keep); src/curves.py: fa_at_pd (headline), curve_summary
+- src/data.py: split loading; the test split is refused unless allow_test=True (final_test.py only)
+- src/methods.py: candidate score maps + threshold grids; src/features.py: 23 component features;
+  src/gbm.py: numpy histogram gradient boosting; src/tiny_cnn.py: numpy CNN;
+  src/rejector.py: candidates + cutoff sweeps; src/pipeline.py: runs outputs/final_config.json
+- src/models/: gbm_multiscale_ring.json, tiny_cnn.npz, tiny_cnn_features.npz
+- run_sweep.py (threshold sweeps, train/val only), tune_area_filter.py, train_gbm.py,
+  train_cnn.py [--features], finalize.py (writes outputs/final_config.json), breakdown.py,
+  summarize.py (summary_val.csv + outputs/figures/pd_fa_val*.png), ablation.py,
+  final_test.py (TEST, run once manually; `--split val` is a safe dry run)
 - src/evaluation.py: evaluate_prediction (pixel P/R/F1), iou_counts, pd_fa_counts
   (centroid rule, 3 px, one-to-one matching), pd_overlap_counts (diagnostic)
 - evaluate_methods.py: evaluates a method over a parameter sweep, supports --split train|val|test|all
   and --method baseline|norm_contrast (default baseline); each method has its own threshold list
   and results file prefix in the METHODS dict
 - make_splits.py: fixed-seed (42) 50/20/30 split written to outputs/splits/{train,val,test}.txt
-- tests/: 13 tests (test_metrics.py: 11, test_detector.py: 2), run with `python -m pytest tests -q`
+- tests/: 71 tests, run with `python -m pytest tests -q`
 - Older exploration scripts (analyze_components*, diagnose_*, compare/evaluate_component_filters, etc.)
   use pixel-level metrics only.
 
@@ -68,6 +81,20 @@ on train it is no better than baseline (thr 2: Pd 0.916 vs baseline thr 25: Pd 0
 nIoU much lower (best 0.317 vs 0.508). Does not reach the Fa target.
 Likely cause: the target inflates its own window std. Next: ring background excluding the center.
 
+## Final configuration (2026-10-30 autonomous run; details in RESULTS.md, REPORT_NOTES.md)
+- Candidates: multi-scale ring contrast (min_std 2.0) > sigma 2.0, 8-connected components.
+- Rejector: mean(GBM prob, CNN-with-features prob) >= 0.80 (cutoff = lowest val Fa with
+  Pd >= 0.96, a one-target margin; middle of tied range 0.79-0.805).
+- Val: Pd 0.964 (106/110), Fa 27.3e-6, IoU 0.587, nIoU 0.659 (baseline thr 25: Pd 0.964, Fa 4789);
+  Fa@Pd0.95 interpolated 22.6 vs baseline 4447. ~218 ms/image CPU.
+- Headline val table (Fa@0.95 / @0.90 / best nIoU): baseline 4447/2383/0.508; ring 3845/399/0.418;
+  multi-scale 2501/196/0.510; + area filter 1398/136/0.553 (does not transfer to train);
+  + GBM 160/9.5/0.631; + CNN 485/131/0.605; + CNN-features 17.9/10.2/0.656; final 22.6/5.8/0.665.
+- Test NOT run yet: the user runs `python final_test.py` once.
+- Known weakness: large (>100 px) targets missed by the centroid rule (fragmentation/merging);
+  blob refinement (plan step 3) not done. data_extra/ (NUDT-SIRST, IRSTD-1k) not present.
+- Environment: sklearn/scipy/torch/LightGBM not installed; do not pip install without asking.
+
 ## Rules
 - Tune only on train/val. Run --split test once, at the very end.
 - One change per run, each saved as its own results_NN_*.csv and compared on val.
@@ -75,13 +102,12 @@ Likely cause: the target inflates its own window std. Next: ring background excl
 
 ## Plan
 1. [done] Run make_splits.py, then baseline on train and val.
-2. Candidate stage: normalized contrast [done, Run 01], ring background, Top-Hat/median background,
-   multi-scale, proper padding instead of border suppression, area-based filter.
-3. Blob refinement to reduce target-clutter merging.
-4. Hybrid: low-threshold candidates, then a CPU-trained classifier
-   (gradient boosting on features first, tiny CNN if time allows).
-5. Benchmark against Top-Hat, LCM/MPCM, hand-filtered baseline; cite published
+2. [done] Candidate stage: normalized contrast, ring background, Top-Hat, multi-scale,
+   area-based filter. (Not done: median background, padding instead of border suppression.)
+3. [not done] Blob refinement to reduce target-clutter merging.
+4. [done] Hybrid: low-threshold candidates, then GBM and tiny CNN (numpy).
+5. [partly] Benchmark against Top-Hat and hand-filtered baseline (LCM/MPCM not run); cite published
    ACM/ALCNet/DNANet numbers as reported, not re-run.
-6. Generalization on NUDT-SIRST and IRSTD-1k without retraining; Pd-Fa ROC; CPU inference time.
+6. [not done: no data] Generalization on NUDT-SIRST and IRSTD-1k without retraining; Pd-Fa ROC; CPU inference time.
 Success criterion: Fa <= ~480e-6 at Pd >= 0.95 (10x below baseline thr 25), confirmed once
 on the held-out test split (see "Fa target").
