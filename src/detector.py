@@ -56,6 +56,106 @@ def calculate_normalized_contrast(
     return np.maximum(normalized, 0).astype(np.float32)
 
 
+def _ring_statistics(
+    image: np.ndarray,
+    outer: int,
+    inner: int,
+) -> tuple:
+    """Return (pixels, ring mean, ring std) as float32 arrays.
+
+    The ring is the outer x outer window minus the central inner x inner
+    block, computed with unnormalized box-filter sums.
+    """
+    if image.ndim != 2:
+        raise ValueError("Expected a grayscale image.")
+
+    for size in (outer, inner):
+        if size < 1 or size % 2 == 0:
+            raise ValueError("outer and inner must be positive odd integers.")
+
+    if inner >= outer:
+        raise ValueError("inner must be smaller than outer.")
+
+    pixels = image.astype(np.float32)
+    squares = pixels * pixels
+
+    def box_sum(values, size):
+        return cv2.boxFilter(
+            values, cv2.CV_32F, (size, size), normalize=False
+        )
+
+    count = np.float32(outer * outer - inner * inner)
+    ring_sum = box_sum(pixels, outer) - box_sum(pixels, inner)
+    ring_sq_sum = box_sum(squares, outer) - box_sum(squares, inner)
+
+    ring_mean = ring_sum / count
+    ring_var = np.maximum(ring_sq_sum / count - ring_mean * ring_mean, 0)
+
+    return pixels, ring_mean, np.sqrt(ring_var)
+
+
+def calculate_ring_contrast(
+    image: np.ndarray,
+    outer: int = 15,
+    inner: int = 5,
+    min_std: float = 2.0,
+) -> np.ndarray:
+    """Return (pixel - ring mean) / max(ring std, min_std), clipped at 0.
+
+    The central inner block is excluded from the background statistics,
+    so a small target cannot inflate its own mean or std.
+    """
+    if min_std <= 0:
+        raise ValueError("min_std must be positive.")
+
+    pixels, ring_mean, ring_std = _ring_statistics(image, outer, inner)
+    normalized = (pixels - ring_mean) / np.maximum(ring_std, min_std)
+
+    return np.maximum(normalized, 0).astype(np.float32)
+
+
+def calculate_ring_difference(
+    image: np.ndarray,
+    outer: int = 15,
+    inner: int = 5,
+) -> np.ndarray:
+    """Return pixel - ring mean on the gray-level scale, clipped at 0."""
+    pixels, ring_mean, _ = _ring_statistics(image, outer, inner)
+    return np.maximum(pixels - ring_mean, 0).astype(np.float32)
+
+
+MULTISCALE_RINGS = ((9, 3), (15, 5), (21, 7))
+
+
+def calculate_multiscale_ring_contrast(
+    image: np.ndarray,
+    scales: tuple = MULTISCALE_RINGS,
+    min_std: float = 2.0,
+) -> np.ndarray:
+    """Return the pixelwise max of ring contrasts over (outer, inner) scales."""
+    maps = [
+        calculate_ring_contrast(image, outer, inner, min_std)
+        for outer, inner in scales
+    ]
+    return np.maximum.reduce(maps)
+
+
+def calculate_tophat(
+    image: np.ndarray,
+    size: int = 9,
+) -> np.ndarray:
+    """Return the white top-hat (image - opening) with an elliptical element."""
+    if image.ndim != 2:
+        raise ValueError("Expected a grayscale image.")
+
+    if size < 1:
+        raise ValueError("size must be positive.")
+
+    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (size, size))
+    tophat = cv2.morphologyEx(image, cv2.MORPH_TOPHAT, kernel)
+    return tophat.astype(np.float32)
+
+
 def suppress_border(
     prediction: np.ndarray,
     margin: int = 0,
