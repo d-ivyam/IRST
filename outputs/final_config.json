@@ -3,7 +3,30 @@
   "candidate_threshold": 2.0,
   "rejector": "gbm_cnn_mean",
   "gbm_model": "src/models/gbm_multiscale_ring.json",
-  "cnn_model": "src/models/tiny_cnn.npz",
-  "cutoff": 0.69,
-  "match_distance": 3.0
+  "cnn_model": "src/models/tiny_cnn_features.npz",
+  "match_distance": 3.0,
+  "cutoff": 0.8,
+  "selection": {
+    "rule": "lowest val Fa with Pd >= 0.96, middle of tied cutoffs",
+    "tied_cutoff_range": [
+      0.79,
+      0.805
+    ],
+    "val_operating_point": {
+      "IoU": 0.5868089233753637,
+      "nIoU": 0.6593880890824738,
+      "Pd": 0.9636363636363636,
+      "Pd_overlap": 0.990909090909091,
+      "Fa_x1e6": 27.293460698120942,
+      "detected": 106,
+      "targets": 110
+    },
+    "val_curve": {
+      "Fa@0.95": 22.627159352958287,
+      "Fa@0.90": 5.810865826051556,
+      "Fa@0.85": 5.488039946826469,
+      "best_nIoU": 0.6650253648669462,
+      "max_Pd": 0.9727272727272728
+    }
+  }
 }

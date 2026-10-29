@@ -69,3 +69,18 @@ def test_operating_point_and_weights():
 
     grid = cutoff_grid(np.array([0.001, 0.002, 0.9]))
     assert grid[0] == 0.0 and grid[-1] == 1.0 and np.all(np.diff(grid) > 0)
+
+
+def test_finalize_cutoff_rule_uses_margin_and_middle_of_ties():
+    from finalize import choose_cutoff
+
+    rows = [
+        {"threshold": 0.1, "Pd": 0.97, "Fa_x1e6": 90.0},
+        {"threshold": 0.2, "Pd": 0.964, "Fa_x1e6": 30.0},
+        {"threshold": 0.3, "Pd": 0.964, "Fa_x1e6": 30.0},
+        {"threshold": 0.4, "Pd": 0.964, "Fa_x1e6": 30.0},
+        {"threshold": 0.5, "Pd": 0.955, "Fa_x1e6": 10.0},   # below the 0.96 margin
+    ]
+    cutoff, tied = choose_cutoff(rows)
+    assert tied == [0.2, 0.3, 0.4]
+    assert cutoff == 0.3

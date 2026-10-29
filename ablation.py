@@ -22,6 +22,10 @@ ABLATION = [
      "candidates sigma 2.0"),
     ("+ tiny CNN (instead of GBM)", "results_13_cnn_val.csv", "candidates sigma 2.0"),
     ("+ GBM and CNN averaged", "results_14_gbm_cnn_val.csv", "candidates sigma 2.0"),
+    ("+ CNN with handcrafted features", "results_15_cnn_features_val.csv",
+     "candidates sigma 2.0"),
+    ("+ GBM and CNN-with-features averaged (final)",
+     "results_16_gbm_cnn_features_val.csv", "candidates sigma 2.0"),
 ]
 
 

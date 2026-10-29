@@ -21,8 +21,8 @@ METRICS_DIR = Path("outputs/metrics")
 FIGURE_DIR = Path("outputs/figures")
 PATTERN = re.compile(r"results_(\d\d)_(.+)_val\.csv$")
 GOAL_FA = 480.0
-# baseline, ring, multi-scale, top-hat 9, area filter, GBM, CNN, GBM+CNN
-KEY_RUNS = {"02", "04", "06", "08", "10", "12", "13", "14"}
+# baseline, ring, multi-scale, top-hat 9, area filter, GBM, CNN, CNN+features, final
+KEY_RUNS = {"02", "04", "06", "08", "10", "12", "13", "15", "16"}
 
 
 def read_rows(path):

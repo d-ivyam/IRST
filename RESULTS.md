@@ -222,3 +222,95 @@ candidates (the learned rejector uses sigma 2.0 candidates and no area filter).
   none of the image-level context features that the GBM uses most), but its errors differ from
   the GBM's: the average cuts Fa@0.95 by 1.8x vs GBM alone. Val loss was noisy between epochs
   (0.048-0.19), so the CNN result depends on the stopping epoch.
+
+## Step 9: breakdown on val at the operating point (GBM+CNN, cutoff 0.69)
+
+`breakdown.py` -> `outputs/metrics/breakdown_val.csv`. Size = GT component area; contrast =
+target peak minus the mean of a 3-6 px ring around it, terciles over the 110 val targets
+(edges 65.7 and 105.1 gray levels). Baseline = local contrast > 25 for reference.
+
+| group | targets | Pd (final) | Pd (baseline thr 25) |
+|---|---|---|---|
+| size <10 px | 10 | 0.900 | 1.000 |
+| size 10-30 px | 65 | 0.969 | 0.985 |
+| size >30 px | 35 | 0.943 | 0.914 |
+| contrast low | 37 | 0.946 | 0.919 |
+| contrast mid | 36 | 0.972 | 1.000 |
+| contrast high | 37 | 0.946 | 0.973 |
+| all | 110 | 0.955 | 0.964 |
+
+- Missed (5): Misc_103 (194 px, contrast 144), Misc_60 (210 px, 161), Misc_278 (12 px, 46),
+  Misc_318 (12 px, 91), Misc_370 (4 px, 28). Two of the five are large, bright targets: their
+  component centroid is off by > 3 px (fragmentation/merging), not a contrast problem.
+- Groups are small (the <10 px group has 10 targets), so differences of one target are noise.
+
+## Step 10: generalization: skipped
+
+`data_extra/` does not exist, so NUDT-SIRST / IRSTD-1k were not evaluated and
+`src/datasets.py` was not written.
+
+## Step 11: final_test.py (written, NOT run on test)
+
+- `final_test.py` loads `outputs/final_config.json` and, on the test split, prints the
+  operating point at the val-chosen cutoff (IoU, nIoU, Pd, Pd_overlap, Fa, detected/targets),
+  the Pd-vs-Fa sweep over cutoffs, the baseline sweep on the same split and the Fa reduction at
+  Pd 0.95. Saves `outputs/metrics/final_test_*.csv`.
+- Only this script passes `allow_test=True` to `src.data.load_split`.
+- Checked with `python final_test.py --split val`: reproduces the val operating point exactly
+  (105/110, Fa 92.4) and Fa@0.95 88.6. The `final_val_*.csv` files come from that check.
+
+## Step 7 addendum: CNN with handcrafted features, final ensemble, cutoff rule
+
+- Run 15 `train_cnn.py --features`: same CNN, the 23 handcrafted features (signed log1p, train
+  mean/std standardization) concatenated after global pooling; **6,801 parameters**. Trained
+  all 60 epochs (best val loss at epoch 56, so early stopping never triggered; 1079 s).
+  Model `src/models/tiny_cnn_features.npz`.
+- Run 16 (`finalize.py`): mean of GBM and CNN-with-features probabilities.
+
+| run | method | Fa@Pd0.95 | Fa@Pd0.90 | Fa@Pd0.85 | best nIoU | max Pd |
+|---|---|---|---|---|---|---|
+| 12 | GBM | 160.2 | 9.5 | 3.4 | 0.631 | 0.973 |
+| 14 | GBM + CNN mean | 88.6 | 8.8 | 8.3 | 0.634 | 0.973 |
+| 15 | CNN + features | **17.9** | 10.2 | 9.3 | 0.656 | 0.973 |
+| 16 | GBM + CNN-with-features mean | 22.6 | **5.8** | **5.5** | **0.665** | 0.973 |
+
+- Run 15's 17.9 is fragile: its curve drops from Fa 130 to 29 between cutoffs 0.965 and 0.970
+  (one large false component), and its operating point is at cutoff 0.99. Run 16's curve is
+  smooth: cutoffs 0.54-0.78 all give Pd 0.964-0.973 with Fa 30-83.
+- **Cutoff rule changed** (decision): "lowest Fa with Pd >= 0.95" always lands on the edge
+  where one more lost target drops Pd below 0.95, a bad bet for test. Final rule (in
+  `finalize.py`): lowest val Fa with Pd >= 0.96 (one-target margin), middle of the tied cutoffs.
+  The headline Fa@Pd interpolation is unchanged. Same rule for every learned rejector:
+
+| rejector | cutoff | val Pd | val Fa | nIoU |
+|---|---|---|---|---|
+| GBM | 0.620 | 0.964 | 196.0 | 0.609 |
+| CNN | 0.335 | 0.964 | 803.7 | 0.469 |
+| GBM + CNN | 0.660 | 0.964 | 92.4 | 0.627 |
+| CNN + features | 0.960 | 0.964 | 137.5 | 0.651 |
+| **GBM + CNN-with-features** | **0.800** | **0.964** | **27.3** | **0.659** |
+
+- **Decision: final = run 16** (best under the margin rule by 3.4x, essentially tied with
+  run 15 on the interpolated headline, and far more stable). `outputs/final_config.json` written
+  by `finalize.py`: cutoff 0.80 (tied range 0.79-0.805). Val operating point: Pd 0.964
+  (106/110), Pd_overlap 0.991, Fa 27.3e-6, IoU 0.587, nIoU 0.659: the same Pd as the baseline
+  at threshold 25 with 175x lower Fa (4789 -> 27.3). `final_test.py --split val` reproduces it.
+- CPU time per image for the final pipeline (single process, val mean, measured in the run 15
+  script): candidates 9.5 ms + features/GBM 54.7 ms + patches/CNN 153.8 ms = ~218 ms.
+
+## Step 9 (re-run with the final configuration, cutoff 0.80)
+
+| group | targets | Pd (final) | Pd (baseline thr 25) |
+|---|---|---|---|
+| size <10 px | 10 | 1.000 | 1.000 |
+| size 10-30 px | 65 | 0.985 | 0.985 |
+| size >30 px | 35 | 0.914 | 0.914 |
+| contrast low | 37 | 1.000 | 0.919 |
+| contrast mid | 36 | 0.944 | 1.000 |
+| contrast high | 37 | 0.946 | 0.973 |
+| all | 110 | 0.964 | 0.964 |
+
+- Missed (4): Misc_103 (194 px), Misc_60 (210 px), Misc_62 (121 px), Misc_318 (12 px). Three of
+  the four are large (> 100 px) bright targets whose component centroid is > 3 px off
+  (fragmentation/merging), so the remaining weakness is large extended targets, not faint or
+  tiny ones. The step 9 table above (GBM+CNN, cutoff 0.69) is superseded by this one.
