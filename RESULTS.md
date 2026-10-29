@@ -314,3 +314,27 @@ target peak minus the mean of a 3-6 px ring around it, terciles over the 110 val
   the four are large (> 100 px) bright targets whose component centroid is > 3 px off
   (fragmentation/merging), so the remaining weakness is large extended targets, not faint or
   tiny ones. The step 9 table above (GBM+CNN, cutoff 0.69) is superseded by this one.
+
+## Final running headline table (val)
+
+| run | method | Fa@Pd0.95 | Fa@Pd0.90 | Fa@Pd0.85 | best nIoU | max Pd |
+|---|---|---|---|---|---|---|
+| 02 | baseline_fine | 4446.6 | 2383.1 | 1500.1 | 0.508 | 0.991 |
+| 03 | norm_contrast_fine | 4241.8 | 930.5 | 640.1 | 0.317 | 0.982 |
+| 04 | ring_contrast | 3844.9 | 398.8 | 175.3 | 0.418 | 0.973 |
+| 05 | ring_difference | 4907.2 | 2972.5 | 1531.4 | 0.507 | 0.982 |
+| 06 | multiscale_ring | 2500.6 | 196.2 | 66.1 | 0.510 | 0.982 |
+| 07 | tophat_5 | not reached | 4175.9 | 2395.7 | 0.471 | 0.927 |
+| 08 | tophat_9 | 17041.6 | 3483.0 | 1700.2 | 0.543 | 0.955 |
+| 09 | tophat_15 | 12433.7 | 8397.6 | 4308.6 | 0.482 | 0.955 |
+| 10 | multiscale_area_8_50 | 1398.4 | 135.9 | 65.5 | 0.553 | 0.964 |
+| 11 | multiscale_area_1_50 | 2324.1 | 191.6 | 66.1 | 0.510 | 0.973 |
+| 12 | gbm | 160.2 | 9.5 | 3.4 | 0.631 | 0.973 |
+| 13 | cnn | 484.9 | 131.2 | 4.2 | 0.605 | 0.973 |
+| 14 | gbm_cnn | 88.6 | 8.8 | 8.3 | 0.634 | 0.973 |
+| 15 | cnn_features | 17.9 | 10.2 | 9.3 | 0.656 | 0.973 |
+| 16 | gbm_cnn_features | 22.6 | 5.8 | 5.5 | 0.665 | 0.973 |
+
+Saved: outputs\figures\pd_fa_val.png
+
+Figures: outputs/figures/pd_fa_val.png (all runs), outputs/figures/pd_fa_val_key.png (ablation + final).
