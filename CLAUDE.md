@@ -90,7 +90,11 @@ Likely cause: the target inflates its own window std. Next: ring background excl
 - Headline val table (Fa@0.95 / @0.90 / best nIoU): baseline 4447/2383/0.508; ring 3845/399/0.418;
   multi-scale 2501/196/0.510; + area filter 1398/136/0.553 (does not transfer to train);
   + GBM 160/9.5/0.631; + CNN 485/131/0.605; + CNN-features 17.9/10.2/0.656; final 22.6/5.8/0.665.
-- Test NOT run yet: the user runs `python final_test.py` once.
+- TEST DONE (spent; never rerun or tune on it): at cutoff 0.8 test Pd 0.831 (133/160), Fa 72.5e-6;
+  matched Pd vs baseline: Fa@0.95 520 vs 7393 (14.2x), Fa@0.90 109 vs 4256.
+- Post-test analysis (RESULTS.md): no near-duplicate leakage (similarity_diagnostic.py); the cutoff is
+  unstable across folds (cross_validate.py, GBM-only: cutoff 0.01-0.93, held-out Pd 0.86-1.00);
+  matched-Pd advantage holds (median 40x at Pd 0.90).
 - Known weakness: large (>100 px) targets missed by the centroid rule (fragmentation/merging);
   blob refinement (plan step 3) not done. data_extra/ (NUDT-SIRST, IRSTD-1k) not present.
 - Environment: sklearn/scipy/torch/LightGBM not installed; do not pip install without asking.

@@ -99,6 +99,22 @@ and Fa 27.3e-6. At matched Pd the pipeline still beats the baseline (Fa at Pd 0.
   loss is in the learned rejector, whose scores for true targets are lower on test than on val.
   Analysis of why, and of stability, is in `RESULTS.md` ("Post-test analysis").
 
+### Why the cutoff did not transfer, and how stable the pipeline is
+
+- **Not leakage.** Val and test are equally similar to train (nearest-train NCC of 64x64
+  thumbnails: mean 0.746 vs 0.708, 17.6% vs 17.2% of images above 0.90), and within val,
+  similarity to train does not predict performance (Task A in `RESULTS.md`).
+- **Val-driven selection plus small-sample noise.** On val, true targets score a median 0.999;
+  on test ~15% of detectable targets fall below the 0.8 cutoff. In a 3x5-fold study on
+  train+val (GBM-only, protocol replayed inside each fold), the chosen cutoff ranged from 0.012
+  to 0.93, held-out Pd at that cutoff ranged from 0.863 to 1.000 (>= 0.95 in only 40% of folds),
+  and high cutoffs (>= 0.85) caused the large drops (correlation 0.83). Test fits this pattern.
+- **Matched-Pd advantage holds.** Across folds the GBM beats the baseline at Pd 0.90 in every fold
+  (6.6x-308x, median 40x); at Pd 0.95 the median is 27x, with 5 of 14 folds below 10x. The test
+  result (14.2x at 0.95) is in range.
+- Recommendation for future work (not applied, test spent): pick the cutoff on pooled out-of-fold
+  scores over train+val with a larger Pd margin, and report cross-fold medians and ranges.
+
 ## What worked
 
 1. **Ring background.** Leaving the central 5x5 block out of the background mean/std means a

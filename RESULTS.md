@@ -441,3 +441,60 @@ Spearman(nearest-train similarity, mean target score per val image) = -0.05 (83 
 - Caveat: whole-image NCC measures scene similarity, not target appearance; two images can share a
   background but have different targets.
 - Decision: Task B measures the selection effect directly with folds over train+val.
+
+## Task B: k-fold stability on train+val (inferred task; test never read)
+
+- `cross_validate.py`, `src/cv.py`. The 298 train+val images are split into 5 folds by image,
+  repeated with seeds 0, 1, 2 (15 held-out folds of 59-60 images, 65-85 targets). Inside each fold
+  the original protocol is replayed on the training part: GBM fit on a 70% inner-train split,
+  early stopping and cutoff (`finalize.choose_cutoff`: lowest Fa with Pd >= 0.96, middle of ties)
+  on the 30% inner-val split; then the held-out fold is evaluated at that cutoff and over the full
+  cutoff sweep. The baseline sweep runs on the same held-out fold.
+- **Scope decision:** GBM-only (no CNN). The CNN-with-features needs ~18 min per training run
+  (~4.5 h for 15 folds), far over the time box. GBM-only is the closest affordable stand-in
+  (val Fa@0.95 160 vs 22.6 for the final ensemble). Candidates and features are fixed functions,
+  so the cached candidate sets are reused. Nothing in the final pipeline was changed.
+- One fold (seed 2, fold 2) never reached Pd 0.96 on inner-val; the study falls back to the
+  highest reachable Pd there (`select_cutoff`, tested). Per-fold results:
+  `outputs/metrics/cv_folds.csv`; summary `cv_summary.csv`.
+
+| metric (15 folds) | mean | std | min | median | max |
+|---|---|---|---|---|---|
+| chosen cutoff | 0.510 | 0.339 | 0.012 | 0.570 | 0.930 |
+| GBM trees (early stopping) | 95 | 50 | 48 | 73 | 215 |
+| inner-val Pd at cutoff | 0.966 | 0.004 | 0.958 | 0.966 | 0.975 |
+| held-out Pd at that cutoff | 0.948 | 0.043 | 0.863 | 0.947 | 1.000 |
+| Pd drop inner-val -> held-out | 0.018 | 0.044 | -0.034 | 0.019 | 0.105 |
+| held-out Fa at that cutoff | 563 | 758 | 18 | 198 | 2843 |
+| held-out Fa@Pd0.95 (GBM)* | 668 | 1173 | 7.7 | 203 | 4305 |
+| held-out Fa@Pd0.90 (GBM) | 116 | 171 | 5.2 | 63 | 680 |
+| held-out max Pd (candidate ceiling) | 0.981 | 0.018 | 0.945 | 0.986 | 1.000 |
+| baseline Fa@Pd0.95 | 4774 | 2460 | 2148 | 4686 | 10699 |
+| baseline / GBM Fa at Pd 0.95* | 50.7x | 76.7 | 0.66x | 26.9x | 279x |
+| baseline / GBM Fa at Pd 0.90 | 83.8x | 96.2 | 6.6x | 40.4x | 308x |
+
+\* 14 folds; one held-out fold never reaches Pd 0.95 with the GBM.
+
+- Held-out Pd >= 0.95 at the inner-chosen cutoff in only **6 of 15 folds (40%)**.
+- **The cutoff is the unstable part.** Chosen cutoffs span 0.012-0.93 on inner-val sets of
+  ~90 images / ~110 targets, i.e. about the size of our val. The chosen cutoff correlates 0.83
+  with the Pd drop: every fold with a cutoff >= 0.85 lost 3-10 Pd points on held-out (seed 0
+  fold 2: 0.975 -> 0.870; seed 2 fold 4: 0.964 -> 0.863; seed 1 fold 0: 0.965 -> 0.907). The final
+  config's 0.80 cutoff sits in this high-cutoff regime, and its test drop (0.964 -> 0.831) is
+  slightly beyond the worst fold here; given the 1-2 target granularity, the test outcome is
+  consistent with this spread rather than a different failure.
+- **The curve-level advantage is mostly stable.** At matched Pd 0.90 the GBM beats the baseline
+  in every fold (6.6x to 308x, median 40x). At Pd 0.95 the median is 27x, but 5 of 14 folds are
+  below 10x, one fold is worse than the baseline (0.66x) and one never reaches 0.95. The test
+  result (14.2x at Pd 0.95, 39x at Pd 0.90) is inside these ranges.
+- Fa@Pd0.95 varies by over 500x across folds (7.7-4305): with ~70 targets per fold, Pd 0.95 means
+  "at most 3-4 misses", and which targets those are dominates the number. Reporting a single
+  fold or split at Pd 0.95 is not reliable; Pd 0.90 and the cross-fold median are steadier.
+- **What this means (no changes made; recommendations only):** pick the cutoff from pooled
+  out-of-fold scores over all train+val (~370 targets instead of ~110), prefer a lower cutoff
+  (a larger Pd margin), and report results as cross-fold medians with ranges. None of this was
+  applied to the final pipeline, which is frozen because the test split is spent.
+
+## Tasks C and D
+
+Not received (the task message was truncated during Task A), so not attempted.
