@@ -338,3 +338,51 @@ target peak minus the mean of a 3-6 px ring around it, terciles over the 110 val
 Saved: outputs\figures\pd_fa_val.png
 
 Figures: outputs/figures/pd_fa_val.png (all runs), outputs/figures/pd_fa_val_key.png (ablation + final).
+
+---
+
+# Post-test analysis (started 2026-10-30)
+
+## Test result (final_test.py, run once by the user on the test split)
+
+At the val-chosen cutoff 0.8, test Pd = 0.831 (133/160) and Fa = 72.5e-6, versus val Pd 0.964
+and Fa 27.3e-6. At matched Pd the pipeline still beats the baseline (Fa at Pd 0.95: 520 vs
+7393, 14.2x; at Pd 0.90: 109 vs 4256). The val-selected cutoff did not transfer.
+
+The test split is now spent: no retuning, no config/model/pipeline changes, no further
+final_test.py runs on test. `outputs/metrics/final_test_*.csv` are committed as produced.
+
+### First diagnosis from the existing pooled test outputs (no new test evaluation)
+
+Read from `final_{val,test}_sweep.csv` and `final_test_baseline_sweep.csv` (already written by
+the val dry run and the user's test run):
+
+| cutoff | val Pd (of 110) | val Fa | test Pd (of 160) | test Pd_ovl | test Fa |
+|---|---|---|---|---|---|
+| 0.0 (all candidates) | 0.973 (107) | 7827 | 0.975 (156) | 1.000 | 10484 |
+| 0.3 | 0.973 (107) | 392 | 0.944 (151) | 0.969 | 408 |
+| 0.5 | 0.973 (107) | 192 | 0.919 (147) | 0.944 | 210 |
+| 0.7 | 0.973 (107) | 39 | 0.900 (144) | 0.931 | 111 |
+| 0.8 (chosen) | 0.964 (106) | 27.3 | 0.831 (133) | 0.863 | 72.5 |
+| 0.9 | 0.927 (102) | 7.6 | 0.806 (129) | 0.831 | 43.1 |
+
+- The **candidate stage transfers**: on test, candidates reach Pd 0.975 and Pd_overlap 1.0,
+  like val (0.973 / 1.0). The loss happens in the **learned rejector**.
+- On val every detectable target keeps a probability >= 0.7 (Pd flat up to 0.7). On test,
+  true targets lose probability gradually: 5 are lost by cutoff 0.3, 12 by 0.7 and 23 by 0.8
+  (11 between 0.7 and 0.8 alone). So the score distribution of true targets is lower on test;
+  the val plateau that made 0.8 look safe was a property of these 110 val targets.
+- Several choices were made on val: CNN early stopping (and the epoch count), GBM tree count,
+  the ensemble choice (run 16 vs 15/14/12) and the cutoff. Together they fit val well
+  (optimistic), which the margin rule did not cover.
+- Test is also harder for the baseline: baseline thr 25 gives Pd 0.913 on test vs 0.964 on val,
+  so part of the gap is a harder split, not only overfitting.
+- Tasks A and B below measure (A) whether val is closer to train than test is, and (B) how much
+  the cutoff and Fa vary across folds of train+val.
+
+**Instruction note:** the task message was cut off in the middle of Task A step 3 ("split test and
+val images into 'high similarity to"). Tasks B, C and D were not received. Decisions: Task A step 3
+is completed as "high vs low nearest-train similarity" (val per-image outcomes come from the val
+pipeline; test per-image outcomes are not computed, because that would mean evaluating test
+labels again, which the rules forbid). Task B is inferred from the hard rules ("train+val only,
+fit inside each fold") as a k-fold stability study. Tasks C and D are not attempted.

@@ -1,0 +1,2 @@
+method,threshold,images,IoU,nIoU,Pd,Pd_overlap,Fa_x1e6,targets,detected,detected_overlap,pixel_precision,pixel_recall,pixel_f1
+final,0.8,128,0.5174031476997578,0.5976338557339117,0.83125,0.8625,72.51918849500117,160,133,138,0.7676246070947463,0.6134936300017944,0.6819587114790067

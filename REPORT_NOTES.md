@@ -87,6 +87,18 @@ candidates without the area filter).
 Test: run `python final_test.py` once. It prints the operating point at the val cutoff, the
 Pd-vs-Fa sweep and the baseline on the same split.
 
+## Test result (held-out test split, run once)
+
+At the val-chosen cutoff 0.8, test Pd = 0.831 (133/160) and Fa = 72.5e-6, versus val Pd 0.964
+and Fa 27.3e-6. At matched Pd the pipeline still beats the baseline (Fa at Pd 0.95: 520 vs
+7393, 14.2x; at Pd 0.90: 109 vs 4256). The val-selected cutoff did not transfer.
+
+- The 10x criterion holds at matched Pd (14.2x at Pd 0.95), but the absolute goal (Fa <= ~480 at
+  Pd >= 0.95) is narrowly missed (520), and the fixed val cutoff gives Pd 0.831, not >= 0.95.
+- The candidate stage transfers (test candidates: Pd 0.975, Pd_overlap 1.0, as on val); the
+  loss is in the learned rejector, whose scores for true targets are lower on test than on val.
+  Analysis of why, and of stability, is in `RESULTS.md` ("Post-test analysis").
+
 ## What worked
 
 1. **Ring background.** Leaving the central 5x5 block out of the background mean/std means a
