@@ -37,3 +37,17 @@ def test_select_cutoff_falls_back_when_margin_unreachable():
     assert select_cutoff(rows) == (0.5, True)
     rows.append({"threshold": 0.1, "Pd": 0.97, "Fa_x1e6": 80.0})
     assert select_cutoff(rows) == (0.1, False)
+
+
+def test_group_kfold_keeps_groups_together_and_balances():
+    from src.cv import group_kfold
+
+    groups = np.array([0, 0, 0, 1, 2, 2, 3, 4, 5, 6, 7, 7, 8, 9])
+    folds = group_kfold(groups, 3, seed=0)
+    for g in np.unique(groups):
+        assert len(set(folds[groups == g])) == 1
+    counts = np.bincount(folds, minlength=3)
+    assert counts.max() - counts.min() <= 1
+    assert np.array_equal(folds, group_kfold(groups, 3, seed=0))
+    with pytest.raises(ValueError):
+        group_kfold(np.array([0, 0, 1]), 3, seed=0)

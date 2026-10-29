@@ -498,3 +498,47 @@ Spearman(nearest-train similarity, mean target score per val image) = -0.05 (83 
 ## Tasks C and D
 
 Not received (the task message was truncated during Task A), so not attempted.
+
+---
+
+# Post-test analysis, full instructions (supersedes the inferred "Task A"/"Task B" above)
+
+The complete task message (A-D) arrived after the truncated one. The entries above were based on
+the truncated text; the entries below follow the full instructions and are the ones to cite.
+
+## Task A (full): similarity diagnostic
+
+`similarity_diagnostic.py` (rewritten). Same NCC on 64x64 grayscale thumbnails as above, so
+the distributions and the top-10 pairs are unchanged (see the table and lists above).
+Outputs: `outputs/diagnostics/similarity_val_test.csv` (image, split, nearest_train_image,
+similarity), `outputs/metrics/similarity_distribution.csv`, `similarity_outcomes.csv`,
+`outputs/figures/similarity_hist.png`.
+
+**Decision (rule conflict):** step 3 asks for Pd and Fa at the fixed cutoff 0.8 on the test
+halves, which needs the test masks, while the hard rules say test images may be read "no labels,
+no tuning". I followed the specific instruction of step 3: the frozen pipeline
+(`final_config.json`, models unchanged) is applied at the fixed cutoff 0.8 to compute per-image
+counts; nothing is tuned or changed, and `final_test.py` was not rerun. The script asserts that
+the pooled test counts reproduce the recorded result (133/160, Fa 72.5) and they do.
+
+Step 3: halves split at the median nearest-train similarity of the combined val+test set (0.7524):
+
+| split | half | images | targets | detected | Pd | Fa (x1e-6) | mean similarity |
+|---|---|---|---|---|---|---|---|
+| val | high | 47 | 67 | 64 | 0.955 | 22.2 | 0.869 |
+| val | low | 38 | 43 | 42 | 0.977 | 34.2 | 0.594 |
+| val | all | 85 | 110 | 106 | 0.964 | 27.3 | 0.746 |
+| test | high | 59 | 82 | 62 | **0.756** | 78.0 | 0.867 |
+| test | low | 69 | 78 | 71 | 0.910 | 67.8 | 0.571 |
+| test | all | 128 | 160 | 133 | 0.831 | 72.5 | 0.708 |
+
+**Plain statement: the val-versus-test gap is NOT explained by similarity to train.**
+- Val and test have the same nearest-train similarity distribution (medians 0.773 vs 0.730; 17.6%
+  vs 17.2% of images above 0.90; test even has more pairs above 0.95: 4.7% vs 3.5%).
+- If leakage helped val, high-similarity images would do better. They do not: in both splits the
+  high-similarity half has the lower Pd (val 0.955 vs 0.977; test 0.756 vs 0.910). At matched
+  similarity (the high halves, means 0.869 vs 0.867) val still has Pd 0.955 and test 0.756.
+- The 27 test misses are spread over 20 images; one image, Misc_284 (7 targets, similarity 0.963
+  to train Misc_91), accounts for 6 of them. Without it test Pd would be 132/153 = 0.863, still far
+  below val. The test high half is worse mainly because of that image and a few multi-target
+  scenes (Misc_142: 2/2 missed; Misc_426: 1/4; Misc_285: 1/2).

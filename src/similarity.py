@@ -37,3 +37,28 @@ def nearest(similarity: np.ndarray, exclude_self: bool = False) -> tuple:
         np.fill_diagonal(s, -np.inf)
     index = np.argmax(s, axis=1)
     return index, s[np.arange(len(s)), index]
+
+
+def similarity_groups(similarity: np.ndarray, threshold: float) -> np.ndarray:
+    """Group id per item: connected components of the graph that links items
+    with similarity >= threshold (square matrix; the diagonal is ignored)."""
+    n = similarity.shape[0]
+    if similarity.shape != (n, n):
+        raise ValueError("Expected a square similarity matrix.")
+    parent = np.arange(n)
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    rows, cols = np.nonzero(np.triu(similarity >= threshold, k=1))
+    for i, j in zip(rows, cols):
+        root_i, root_j = find(i), find(j)
+        if root_i != root_j:
+            parent[max(root_i, root_j)] = min(root_i, root_j)
+
+    roots = np.array([find(i) for i in range(n)])
+    _, groups = np.unique(roots, return_inverse=True)
+    return groups

@@ -30,3 +30,15 @@ def test_nearest_excludes_self():
     assert value.tolist() == [0.8, 0.3, 0.8]
     with pytest.raises(ValueError):
         nearest(s[:2], exclude_self=True)
+
+
+def test_similarity_groups_connected_components():
+    from src.similarity import similarity_groups
+
+    s = np.eye(5)
+    s[0, 1] = s[1, 0] = 0.95   # 0-1 linked
+    s[1, 2] = s[2, 1] = 0.91   # 1-2 linked -> {0, 1, 2} by transitivity
+    s[3, 4] = s[4, 3] = 0.85   # below threshold
+    groups = similarity_groups(s, 0.90)
+    assert groups[0] == groups[1] == groups[2]
+    assert len({groups[0], groups[3], groups[4]}) == 3

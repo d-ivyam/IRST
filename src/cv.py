@@ -20,3 +20,24 @@ def inner_split(indices: np.ndarray, val_fraction: float, seed: int) -> tuple:
     shuffled = np.random.default_rng(seed).permutation(np.asarray(indices))
     n_val = max(1, int(round(len(shuffled) * val_fraction)))
     return np.sort(shuffled[n_val:]), np.sort(shuffled[:n_val])
+
+
+def group_kfold(groups: np.ndarray, k: int, seed: int) -> np.ndarray:
+    """Fold id per item such that no group is split across folds.
+
+    Groups are shuffled with a fixed seed, then assigned largest-first to the
+    fold with the fewest items (GroupKFold-style balancing).
+    """
+    groups = np.asarray(groups)
+    unique, sizes = np.unique(groups, return_counts=True)
+    if not 2 <= k <= len(unique):
+        raise ValueError("Need 2 <= k <= number of groups.")
+    order = np.random.default_rng(seed).permutation(len(unique))
+    order = order[np.argsort(-sizes[order], kind="stable")]
+    fold_of_group = {}
+    load = np.zeros(k, dtype=np.int64)
+    for g in order:
+        fold = int(np.argmin(load))
+        fold_of_group[unique[g]] = fold
+        load[fold] += sizes[g]
+    return np.array([fold_of_group[g] for g in groups], dtype=np.int64)
