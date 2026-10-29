@@ -386,3 +386,58 @@ is completed as "high vs low nearest-train similarity" (val per-image outcomes c
 pipeline; test per-image outcomes are not computed, because that would mean evaluating test
 labels again, which the rules forbid). Task B is inferred from the hard rules ("train+val only,
 fit inside each fold") as a k-fold stability study. Tasks C and D are not attempted.
+
+## Task A: near-duplicate / similarity diagnostic
+
+- `similarity_diagnostic.py`, `src/similarity.py`: normalized cross-correlation of 64x64
+  grayscale thumbnails (INTER_AREA; thumbnails are used only here, masks never resized).
+  For every val/test image the most similar train image; train-to-train excluding self as
+  reference. Test images were read as pixels only (new `src.data.load_images`: no masks, no
+  labels, no evaluation). Outputs: `outputs/metrics/similarity_nearest.csv` (per image),
+  `similarity_distribution.csv`, `similarity_val_outcomes.csv`.
+
+Nearest-train similarity:
+
+| split | n | mean | median | p10 | p90 | > 0.95 | > 0.90 |
+|---|---|---|---|---|---|---|---|
+| train (vs other train) | 213 | 0.714 | 0.738 | 0.483 | 0.920 | 3.3% | 16.9% |
+| val | 85 | 0.746 | 0.773 | 0.521 | 0.922 | 3.5% | 17.6% |
+| test | 128 | 0.708 | 0.730 | 0.439 | 0.934 | 4.7% | 17.2% |
+
+Top 10 val-train pairs: Misc_138~Misc_7 0.988, Misc_79~Misc_78 0.957, Misc_74~Misc_243 0.955,
+Misc_318~Misc_148 0.947, Misc_103~Misc_242 0.944, Misc_174~Misc_7 0.938, Misc_211~Misc_308 0.936,
+Misc_121~Misc_243 0.935, Misc_277~Misc_148 0.923, Misc_170~Misc_148 0.919.
+
+Top 10 test-train pairs: Misc_282~Misc_283 0.973, Misc_285~Misc_208 0.971, Misc_146~Misc_243
+0.967, Misc_284~Misc_91 0.963, Misc_245~Misc_7 0.954, Misc_99~Misc_320 0.950, Misc_2~Misc_178
+0.949, Misc_80~Misc_78 0.948, Misc_235~Misc_236 0.947, Misc_84~Misc_7 0.945.
+
+Step 3, val per-image outcomes by nearest-train similarity (final pipeline at cutoff 0.8;
+baseline thr 25). Target score = probability of the candidate matched to the target with no
+cutoff. Test per-image outcomes were not computed (that would be a new evaluation of test labels).
+
+| group | images | targets | Pd | Fa | baseline Pd | baseline Fa | median target score | targets scoring < 0.8 |
+|---|---|---|---|---|---|---|---|---|
+| val sim >= 0.90 | 15 | 31 | 0.935 | 41.1 | 1.000 | 1433.5 | 0.999 | 0.0% |
+| val sim < 0.90 | 70 | 79 | 0.975 | 24.4 | 0.949 | 5504.2 | 0.999 | 1.3% |
+| val sim >= median 0.773 | 43 | 63 | 0.952 | 24.3 | 0.952 | 3417.7 | 0.999 | 1.6% |
+| val sim < median 0.773 | 42 | 47 | 0.979 | 30.5 | 0.979 | 6284.3 | 0.999 | 0.0% |
+
+Spearman(nearest-train similarity, mean target score per val image) = -0.05 (83 images).
+
+**Findings**
+- Val and test are equally close to train (val slightly closer on average: mean 0.746 vs
+  0.708; same share above 0.90; test has slightly more pairs above 0.95). Both look like the
+  train-to-train reference. There is no sign that val holds near-duplicates of train that test
+  lacks.
+- Within val, images similar to train are not easier for the pipeline (Pd 0.935 vs 0.975), and
+  similarity is uncorrelated with the target score.
+- **Near-duplicate leakage does not explain the val/test gap.** The striking difference is the
+  target score distribution: on val, true targets score a median 0.999 and only 1.3% score below
+  0.8; on test, 23 of 156 detectable targets (~15%) were lost by cutoff 0.8. Val target scores are
+  saturated, which fits val-driven selection (CNN epoch choice by val loss over 60 epochs,
+  GBM tree count by val loss, the ensemble and cutoff picked on val) rather than leakage.
+  A harder test split also contributes (baseline thr 25: test Pd 0.913 vs val 0.964).
+- Caveat: whole-image NCC measures scene similarity, not target appearance; two images can share a
+  background but have different targets.
+- Decision: Task B measures the selection effect directly with folds over train+val.

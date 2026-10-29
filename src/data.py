@@ -76,6 +76,22 @@ def load_pair(image_path: Path, mask_path: Path) -> tuple:
     return image, mask > 0
 
 
+def load_images(split: str, allow_test: bool = False) -> list:
+    """Return (name, grayscale image) for a split; masks are not read.
+
+    Used by the similarity diagnostic, the only place test images may be
+    read after the final test run.
+    """
+    pairs = find_pairs(split_names(split, allow_test=allow_test))
+    images = []
+    for image_path, _ in pairs:
+        image = cv2.imread(str(image_path), cv2.IMREAD_GRAYSCALE)
+        if image is None:
+            raise RuntimeError(f"Could not read {image_path.name}")
+        images.append((image_path.name, image))
+    return images
+
+
 def load_split(split: str, allow_test: bool = False) -> list:
     """Return a list of (name, image, mask) for a split."""
     pairs = find_pairs(split_names(split, allow_test=allow_test))
