@@ -65,7 +65,7 @@ def main():
     val_scores = model.predict_proba(X_val)
     rows = cutoff_sweep(val_sets, split_scores(val_sets, val_scores),
                         cutoff_grid(val_scores), "gbm")
-    print_rows(rows[::20] + [rows[-1]])
+    print_rows(rows[::20] + [rows[-1]], summary=False)
     print("Full sweep:", {k: round(v, 4) for k, v in curve_summary(rows).items()})
     write_rows(rows, RESULTS_PATH)
 

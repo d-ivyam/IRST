@@ -65,7 +65,8 @@ def write_rows(rows, path):
         writer.writerows(rows)
 
 
-def print_rows(rows):
+def print_rows(rows, summary=True):
+    """Print a sweep table; summary=False for subsampled rows."""
     header = (f"{'thr':>6} {'IoU':>7} {'nIoU':>7} {'Pd':>7} {'Pd_ovl':>7} "
               f"{'Fa(x1e-6)':>11}")
     print(header)
@@ -74,9 +75,10 @@ def print_rows(rows):
         print(f"{row['threshold']:>6.4g} {row['IoU']:>7.4f} {row['nIoU']:>7.4f} "
               f"{row['Pd']:>7.4f} {row['Pd_overlap']:>7.4f} "
               f"{row['Fa_x1e6']:>11.1f}")
-    summary = curve_summary(rows)
-    print("  ".join(f"{k} {format_fa(v)}" if k.startswith("Fa") else f"{k} {v:.4f}"
-                    for k, v in summary.items()))
+    if summary:
+        values = curve_summary(rows)
+        print("  ".join(f"{k} {format_fa(v)}" if k.startswith("Fa") else f"{k} {v:.4f}"
+                        for k, v in values.items()))
 
 
 def main():

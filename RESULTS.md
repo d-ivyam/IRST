@@ -191,3 +191,34 @@ candidates (the learned rejector uses sigma 2.0 candidates and no area filter).
 | + multi-scale (9/3, 15/5, 21/7) | 2500.6 | 196.2 | 0.510 |  |
 | + area filter (min 8, max 50) | 1398.4 | 135.9 | 0.553 | val-chosen; does not transfer to train |
 | + gradient boosting (instead of area filter) | 160.2 | 9.5 | 0.631 | candidates sigma 2.0 |
+
+## Step 7: tiny CNN false-alarm rejector
+
+- PyTorch and sklearn are not installed, so the CNN is plain numpy (`src/tiny_cnn.py`: im2col
+  convolutions, manual backprop checked against numerical gradients in
+  `tests/test_tiny_cnn.py`, Adam). Architecture as specified: 3 x [conv 3x3 -> ReLU -> max-pool]
+  with 8/16/32 channels, global average pooling, dense 16 + ReLU, dense 1. **6,577 parameters**
+  (patch-only).
+- Input: 32x32 patch at each candidate centroid (reflect padding), per-patch
+  (p - mean) / max(std, 2.0). Same candidates as the GBM (multi-scale ring > sigma 2.0).
+- Training (`train_cnn.py`, seed 0): train candidates only; each epoch = all 279 positives +
+  3,000 freshly sampled negatives, random rotation (k*90) + flip, balanced class weights,
+  batch 64, Adam lr 2e-3; early stopping on class-weighted val BCE (patience 8, max 60 epochs).
+  Best epoch 24 of 32; 456 s training on CPU. Model `src/models/tiny_cnn.npz`.
+- Also evaluated: average of GBM and CNN probabilities (run 14), cutoff chosen on val.
+
+| run | method | Fa@Pd0.95 | Fa@Pd0.90 | Fa@Pd0.85 | best nIoU | max Pd |
+|---|---|---|---|---|---|---|
+| 12 | GBM | 160.2 | 9.5 | 3.4 | 0.631 | 0.973 |
+| 13 | tiny CNN (patch only) | 484.9 | 131.2 | 4.2 | 0.605 | 0.973 |
+| 14 | GBM + CNN mean | **88.6** | 8.8 | 8.3 | 0.634 | 0.973 |
+
+- Operating points (val, Pd >= 0.95): CNN cutoff 0.575 -> Pd 0.955, Fa 485, nIoU 0.526;
+  GBM+CNN cutoff 0.69 -> Pd 0.955 (105/110), Fa 92.4, IoU 0.552, nIoU 0.619.
+- CPU inference, single process, mean over the 85 val images: candidate stage 7.4 ms,
+  features + GBM 38.7 ms, patches + CNN 136.2 ms (so GBM-only pipeline ~46 ms/image,
+  GBM+CNN ~182 ms/image).
+- The patch-only CNN alone is ~3x worse than the GBM at Pd 0.95 (it sees only a 32x32 window and
+  none of the image-level context features that the GBM uses most), but its errors differ from
+  the GBM's: the average cuts Fa@0.95 by 1.8x vs GBM alone. Val loss was noisy between epochs
+  (0.048-0.19), so the CNN result depends on the stopping epoch.

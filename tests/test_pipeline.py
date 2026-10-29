@@ -132,3 +132,23 @@ def test_fa_at_pd_uses_first_crossing_when_not_monotonic():
 def test_test_split_is_refused():
     with pytest.raises(ValueError):
         split_names("test")
+
+
+def test_match_pairs_reports_detected_targets():
+    from src.components import match_pairs
+
+    centroids = np.array([[10.0, 10.0], [30.0, 30.0]])
+    gt_centroids = np.array([[11.0, 10.0], [50.0, 50.0]])
+    matched, detected = match_pairs(centroids, gt_centroids)
+    assert matched.tolist() == [True, False]
+    assert detected.tolist() == [True, False]
+
+
+def test_pipeline_rejects_unknown_rejector(tmp_path):
+    import json
+    from src.pipeline import load_config
+
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps({"rejector": "svm"}))
+    with pytest.raises(ValueError):
+        load_config(path)

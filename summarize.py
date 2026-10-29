@@ -21,6 +21,8 @@ METRICS_DIR = Path("outputs/metrics")
 FIGURE_DIR = Path("outputs/figures")
 PATTERN = re.compile(r"results_(\d\d)_(.+)_val\.csv$")
 GOAL_FA = 480.0
+# baseline, ring, multi-scale, top-hat 9, area filter, GBM, CNN, GBM+CNN
+KEY_RUNS = {"02", "04", "06", "08", "10", "12", "13", "14"}
 
 
 def read_rows(path):
@@ -66,6 +68,12 @@ def main():
         print(f"| {s['run']} | {s['name']} | {fas} | {s['best_nIoU']:.3f} "
               f"| {s['max_Pd']:.3f} |")
 
+    plot(runs, FIGURE_DIR / "pd_fa_val.png", "SIRST val: Pd vs Fa (all runs)")
+    key_runs = [r for r in runs if r[0] in KEY_RUNS]
+    plot(key_runs, FIGURE_DIR / "pd_fa_val_key.png", "SIRST val: Pd vs Fa (ablation)")
+
+
+def plot(runs, path, title):
     fig, ax = plt.subplots(figsize=(8, 5.5))
     for run, name, rows in runs:
         points = sorted(rows, key=lambda r: r["Fa_x1e6"])
@@ -78,12 +86,12 @@ def main():
     ax.set_xlabel("Fa (x1e-6, false-alarm pixels / pixels)")
     ax.set_ylabel("Pd (centroid within 3 px)")
     ax.set_ylim(0.5, 1.0)
-    ax.set_title("SIRST val: Pd vs Fa")
+    ax.set_title(title)
     ax.grid(True, which="both", alpha=0.3)
     ax.legend(fontsize=7, loc="lower right")
     fig.tight_layout()
-    path = FIGURE_DIR / "pd_fa_val.png"
     fig.savefig(path, dpi=150)
+    plt.close(fig)
     print(f"\nSaved: {path}")
 
 

@@ -1,0 +1,9 @@
+{
+  "candidate_method": "multiscale_ring",
+  "candidate_threshold": 2.0,
+  "rejector": "gbm_cnn_mean",
+  "gbm_model": "src/models/gbm_multiscale_ring.json",
+  "cnn_model": "src/models/tiny_cnn.npz",
+  "cutoff": 0.69,
+  "match_distance": 3.0
+}

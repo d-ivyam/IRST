@@ -76,18 +76,29 @@ def match_centroids(
 
     Returns a bool array: True for predicted components matched to a target.
     """
-    matched = np.zeros(len(centroids), dtype=bool)
-    if len(centroids) == 0:
-        return matched
+    return match_pairs(centroids, gt_centroids, max_distance)[0]
 
-    for gt_centre in gt_centroids:
+
+def match_pairs(
+    centroids: np.ndarray,
+    gt_centroids: np.ndarray,
+    max_distance: float = 3.0,
+) -> tuple:
+    """Greedy matching; returns (matched predictions, detected targets) bools."""
+    matched = np.zeros(len(centroids), dtype=bool)
+    detected = np.zeros(len(gt_centroids), dtype=bool)
+    if len(centroids) == 0:
+        return matched, detected
+
+    for target, gt_centre in enumerate(gt_centroids):
         distances = np.linalg.norm(centroids - gt_centre, axis=1)
         distances[matched] = np.inf
         best = int(np.argmin(distances))
         if distances[best] <= max_distance:
             matched[best] = True
+            detected[target] = True
 
-    return matched
+    return matched, detected
 
 
 def image_counts(
