@@ -185,9 +185,10 @@ used only for these counts.
 | test | baseline/pipeline Fa ratio at Pd 0.90 | 39x | 10.2x-147x |
 
 - **Val and test operating points differ beyond resampling noise.** The intervals do not overlap,
-  and the CV expectation (0.941) lies above the test interval. Resampling images widens the test Pd
+  and the CV upper bound (0.941) lies above the test interval. Resampling images widens the test Pd
   interval to about +/-0.08, wider than a per-target binomial, because misses cluster in a few
-  images. Even so, test is harder than val and CV suggest.
+  images. This is consistent with test being harder, but that cannot be separated from the
+  classifier fitting train/val-like data.
 - **"Narrowly missed" is not a meaningful distinction.** Test Fa at Pd 0.95 (520, interval
   57-1007) is statistically compatible with the ~480 goal and with values twice as high.
 - **The ratio at Pd 0.95 is uncertain.** The 10x relative criterion holds in 82% of resamples, so
@@ -320,7 +321,7 @@ at a time, using the frozen pipeline (`stress_tests.py`, `outputs/metrics/stress
   - The candidate stage keeps 95% recall at every noise level.
   - The learned rejector, trained on clean SIRST, scores noisy targets low: Pd falls to 0.39 at
     sigma 8.
-  - The baseline keeps Pd 0.91-0.94 under noise, flooded with false alarms, at 300-6500x the Fa.
+  - The baseline keeps Pd 0.91-0.94 under noise, at 300-6500x the Fa.
 - **Blur and downscaling:** moderate losses. Downscaling raises Fa 3-11x as clutter becomes
   target-sized, but Fa stays far below the baseline's.
 
