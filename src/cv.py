@@ -41,3 +41,27 @@ def group_kfold(groups: np.ndarray, k: int, seed: int) -> np.ndarray:
         fold_of_group[unique[g]] = fold
         load[fold] += sizes[g]
     return np.array([fold_of_group[g] for g in groups], dtype=np.int64)
+
+
+def inner_group_split(indices: np.ndarray, groups: np.ndarray, val_fraction: float,
+                      seed: int) -> tuple:
+    """Split item indices into (inner_train, inner_val) without splitting groups.
+
+    groups[i] is the group of indices[i]. Shuffled groups are added to the
+    inner-val side until it holds at least val_fraction of the items.
+    """
+    indices, groups = np.asarray(indices), np.asarray(groups)
+    if not 0 < val_fraction < 1:
+        raise ValueError("val_fraction must be in (0, 1).")
+    unique = np.unique(groups)
+    if len(unique) < 2:
+        raise ValueError("Need at least two groups.")
+    target = val_fraction * len(indices)
+    val_groups, count = [], 0
+    for g in np.random.default_rng(seed).permutation(unique):
+        if count >= target or len(val_groups) == len(unique) - 1:
+            break
+        val_groups.append(g)
+        count += int(np.sum(groups == g))
+    is_val = np.isin(groups, val_groups)
+    return np.sort(indices[~is_val]), np.sort(indices[is_val])

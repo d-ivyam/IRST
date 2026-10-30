@@ -542,3 +542,55 @@ Step 3: halves split at the median nearest-train similarity of the combined val+
   to train Misc_91), accounts for 6 of them. Without it test Pd would be 132/153 = 0.863, still far
   below val. The test high half is worse mainly because of that image and a few multi-target
   scenes (Misc_142: 2/2 missed; Misc_426: 1/4; Misc_285: 1/2).
+
+## Task B (full): grouped 5-fold cross-validation on train+val
+
+`cross_validate_grouped.py`. Outputs `outputs/metrics/cv_results.csv` (per fold),
+`cv_pooled.csv`, `cv_fold_sweeps.csv` (per-fold held-out sweep on a 0.005 cutoff grid); fold
+logs in `outputs/cache/cv_logs/`.
+
+- **Groups:** connected components of the graph linking train+val images with 64x64 NCC >= 0.90
+  (same measure as Task A): 298 images -> 253 groups (245 singletons, largest group 23 images).
+  `src.cv.group_kfold` (seed 42, largest groups first into the lightest fold): folds of
+  60/60/60/59/59 images, 69-79 targets; no group is split.
+- **Per fold (fit on the fold's training images only):** candidate stage fixed as in
+  `final_config.json`; inner early-stopping split = ~28.5% of the fold's training images, by group
+  (`src.cv.inner_group_split`; 85/298, the original val share), so 170 inner-train / 68 inner-val
+  images; GBM and CNN-with-features trained with exactly the final procedure (GBM: up to 600 trees,
+  early stopping patience 60; CNN: max 60 epochs, patience 8, same seed, sampling, augmentation and
+  learning rate). **Epochs were not reduced**: the 5 folds ran in parallel (4 BLAS threads each).
+  Averaged rejector as in the final pipeline.
+- **Cutoff (b):** "lowest Fa with Pd >= 0.96" on the inner split. Interpretation: that split is part of
+  the fold's training images but was not used to fit model weights, matching how the final cutoff
+  was chosen on val; picking it on images the models were fitted on would be in-sample. The fallback
+  for an unreachable 0.96 was never needed.
+- Timing note: fold 4 shows 8.4 h wall time because one epoch logged 29,085 s against ~33 s for
+  the others (the machine was most likely suspended); the other folds took 10-16 min. This has no
+  effect on the results.
+
+| held-out fold | images | targets | (a) Pd@0.8 | (a) Fa@0.8 | (b) cutoff | (b) inner Pd | (b) Pd | (b) Fa | Fa@Pd0.95 | base | Fa@Pd0.90 | base | Fa@Pd0.85 | base | GBM trees | CNN epoch |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 0 | 60 | 79 | 0.937 | 35.3 | 0.875 | 0.961 | 0.937 | 13.0 | 477.4 | 7838.3 | 10.8 | 3577.8 | 7.0 | 1995.5 | 222 | 21 |
+| 1 | 60 | 79 | 0.937 | 138.4 | 0.865 | 0.962 | 0.937 | 128.9 | 319.3 | 3653.1 | 84.7 | 1999.1 | 4.3 | 1297.5 | 136 | 21 |
+| 2 | 60 | 69 | 0.942 | 179.3 | 0.545 | 0.966 | 0.971 | 904.2 | 203.8 | 4414.4 | 37.9 | 3666.5 | 17.7 | 2441.9 | 64 | 22 |
+| 3 | 59 | 74 | 0.932 | 353.1 | 0.650 | 0.969 | 1.000 | 612.0 | 385.6 | 3879.1 | 111.2 | 2562.7 | 5.0 | 1782.0 | 102 | 13 |
+| 4 | 59 | 71 | 0.958 | 37.5 | 0.960 | 0.969 | 0.958 | 0.8 | 0.8 | 3736.4 | 0.7 | 1503.2 | 0.7 | 931.6 | 600 | 31 |
+| **mean +/- std** | | | **0.941 +/- 0.010** | **149 +/- 130** | **0.779 +/- 0.174** | 0.965 +/- 0.004 | **0.960 +/- 0.027** | 332 +/- 406 | **277 +/- 184** | 4704 +/- 1777 | **49 +/- 48** | 2662 +/- 954 | 6.9 +/- 6.4 | 1690 +/- 591 | 225 +/- 218 | 21.6 +/- 6.4 |
+| **pooled (all held-out)** | 298 | 372 | **0.941** (350/372) | **150.2** | | | 0.960 | 345.2 | **165.7** | 4452.1 | **22.4** | 2701.8 | 5.9 | 1816.0 | | |
+
+(Fa x1e-6. "base" = baseline local contrast on the same held-out fold. Fold 4's GBM hit the 600-tree
+cap; its near-zero Fa comes from a fold with few false components.)
+
+**Findings**
+- **Held-out Pd at the fixed cutoff 0.8 is 0.941 +/- 0.010 (pooled 0.941), much closer to the val
+  figure (0.964) than to the test figure (0.831).** All five folds are within 0.932-0.958. Val was
+  optimistic by ~2 Pd points (selection on val), but test's 0.831 is ~11 points below what CV
+  predicts and below every fold (about 11 standard deviations of the fold spread).
+- **Fold-selected cutoffs vary widely:** 0.545-0.960 (mean 0.779 +/- 0.174), although inner-split Pd at
+  the chosen cutoff is always 0.961-0.969. Held-out Pd at the fold-chosen cutoff is 0.960 +/- 0.027
+  (0.937-1.000), but Fa at that cutoff varies 1000-fold (0.8-904). The cutoff rule is noisy with
+  ~70 inner-split images; the score scale itself is more stable than the chosen cutoff (Task C).
+- **Matched-Pd advantage over the baseline is robust:** pooled Fa at Pd 0.95 165.7 vs 4452 (27x), at
+  Pd 0.90 22.4 vs 2702 (121x), at Pd 0.85 5.9 vs 1816 (308x). Every fold beats the baseline by more
+  than 9x at Pd 0.95 (min fold 0: 477 vs 7838, 16x) and by more than 23x at Pd 0.90. Test (14.2x at
+  Pd 0.95, 39x at Pd 0.90) is at the low end of this range, consistent with a harder split.

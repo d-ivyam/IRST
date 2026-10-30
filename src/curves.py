@@ -61,3 +61,17 @@ def curve_summary(rows: list) -> dict:
 
 def format_fa(value: float) -> str:
     return "not reached" if math.isnan(value) else f"{value:.1f}"
+
+
+def contiguous_ranges(x, mask) -> list:
+    """[(start, end), ...] of the runs of consecutive x values where mask is True."""
+    x, mask = np.asarray(x), np.asarray(mask, dtype=bool)
+    ranges, start = [], None
+    for i, flag in enumerate(mask):
+        if flag and start is None:
+            start = i
+        if start is not None and (not flag or i == len(mask) - 1):
+            end = i if flag else i - 1
+            ranges.append((float(x[start]), float(x[end])))
+            start = None
+    return ranges

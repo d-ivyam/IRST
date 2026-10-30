@@ -51,3 +51,15 @@ def test_group_kfold_keeps_groups_together_and_balances():
     assert np.array_equal(folds, group_kfold(groups, 3, seed=0))
     with pytest.raises(ValueError):
         group_kfold(np.array([0, 0, 1]), 3, seed=0)
+
+
+def test_inner_group_split_keeps_groups_together():
+    from src.cv import inner_group_split
+
+    indices = np.arange(100, 120)
+    groups = np.repeat(np.arange(10), 2)
+    train, val = inner_group_split(indices, groups, 0.3, seed=0)
+    assert set(train).isdisjoint(val) and len(train) + len(val) == 20
+    assert len(val) >= 6
+    group_of = dict(zip(indices, groups))
+    assert {group_of[i] for i in train}.isdisjoint({group_of[i] for i in val})

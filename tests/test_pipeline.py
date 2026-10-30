@@ -152,3 +152,12 @@ def test_pipeline_rejects_unknown_rejector(tmp_path):
     path.write_text(json.dumps({"rejector": "svm"}))
     with pytest.raises(ValueError):
         load_config(path)
+
+
+def test_contiguous_ranges():
+    from src.curves import contiguous_ranges
+
+    x = [0.0, 0.1, 0.2, 0.3, 0.4, 0.5]
+    assert contiguous_ranges(x, [1, 1, 0, 1, 1, 1]) == [(0.0, 0.1), (0.3, 0.5)]
+    assert contiguous_ranges(x, [0] * 6) == []
+    assert contiguous_ranges(x, [0, 0, 0, 0, 0, 1]) == [(0.5, 0.5)]
