@@ -1,0 +1,96 @@
+{
+  "tracking_demo": {
+    "metrics": {
+      "det_Pd": 1.0,
+      "det_false_per_frame": 1.1333333333333333,
+      "track_Pd": 0.9666666666666667,
+      "false_track_frames_per_frame": 1.3666666666666667,
+      "false_confirmed_tracks": 4,
+      "frames_to_confirm": 2.0,
+      "continuity": 1.0,
+      "id_switches": 0,
+      "rmse": 0.7697756988381252,
+      "tracked": true
+    },
+    "meta": {
+      "speed": 2.0,
+      "alpha": 0.5,
+      "k": 2,
+      "seed": 20261031,
+      "background": "Misc_254.png",
+      "targets": [
+        "Misc_115.png",
+        "Misc_405.png"
+      ],
+      "target_areas": [
+        36,
+        23
+      ],
+      "n_targets": 2
+    },
+    "video": "outputs\\figures\\tracking_demo.mp4",
+    "gif": "outputs\\figures\\tracking_demo.gif"
+  },
+  "tracking_demo_k0_undetected": {
+    "metrics": {
+      "det_Pd": 0.0,
+      "det_false_per_frame": 0.0,
+      "track_Pd": 0.0,
+      "false_track_frames_per_frame": 0.0,
+      "false_confirmed_tracks": 0,
+      "frames_to_confirm": NaN,
+      "continuity": 0.0,
+      "id_switches": 0,
+      "rmse": NaN,
+      "tracked": false
+    },
+    "meta": {
+      "speed": 2.0,
+      "alpha": 0.5,
+      "k": 0,
+      "seed": 20261031,
+      "background": "Misc_215.png",
+      "targets": [
+        "Misc_342.png"
+      ],
+      "target_areas": [
+        11
+      ],
+      "n_targets": 1
+    },
+    "video": "outputs\\figures\\tracking_demo_k0_undetected.mp4",
+    "gif": "outputs\\figures\\tracking_demo_k0_undetected.gif"
+  },
+  "tracking_demo_fast_dim": {
+    "metrics": {
+      "det_Pd": 0.7416666666666667,
+      "det_false_per_frame": 0.0,
+      "track_Pd": 0.6916666666666667,
+      "false_track_frames_per_frame": 0.06666666666666667,
+      "false_confirmed_tracks": 1,
+      "frames_to_confirm": 2.0,
+      "continuity": 0.7155172413793103,
+      "id_switches": 2,
+      "rmse": 0.8687555039311359,
+      "tracked": true
+    },
+    "meta": {
+      "speed": 4.0,
+      "alpha": 0.35,
+      "k": 0,
+      "seed": 20261031,
+      "background": "Misc_230.png",
+      "targets": [
+        "Misc_352.png",
+        "Misc_121.png"
+      ],
+      "target_areas": [
+        44,
+        18
+      ],
+      "n_targets": 2
+    },
+    "video": "outputs\\figures\\tracking_demo_fast_dim.mp4",
+    "gif": "outputs\\figures\\tracking_demo_fast_dim.gif"
+  }
+}

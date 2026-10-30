@@ -696,3 +696,142 @@ call `score_candidates(..., workers=0)`.
 - Tests: alpha 0 returns the background; sub-pixel insertion keeps total deviation within 5%;
   reinsertion at alpha 1 at the original position reproduces the GT mask exactly and the mean
   target intensity within 2 gray levels; noise/blur/downscale behave as specified.
+
+## Task 2 (in progress): tracker sanity check (2 seeds outside the evaluation set)
+
+`python simulate_tracking.py --sanity`: seeds 9001 and 9002, speed 2, alpha 0.5. Tracker config
+(fixed a priori, unchanged after this check): meas_sigma 1.0, accel_sigma 0.5, init_vel_sigma 4.0,
+gate chi2 9.21 (99%, 2 dof), max jump 8 px, confirm 3 of 5, delete after 5 consecutive misses.
+- Seed 9001: detector Pd 1.00 at every cutoff; confirmed at frame index 2 (the 3rd frame),
+  continuity 1.00, no ID switch, RMSE 1.19 px, no false confirmed tracks.
+- Seed 9002: the dim target is never detected at cutoffs 0.8/0.5 (no track, no false track); at 0.25
+  detector Pd 0.12 with 6.5 false detections/frame and 20 false confirmed tracks: persistent
+  clutter that is detected in most frames gets confirmed (the background is static up to jitter).
+- Decision: the tracker works as specified; no parameter was changed.
+- Runtime: 82-199 s per 60-frame sequence (1.4-3.3 s/frame, single process). The temporal noise
+  (sigma 2) creates thousands of candidate blobs per frame, and the frozen feature/CNN code
+  processes each one. Estimated ~3-4 h for all 96 sequences; run in foreground chunks of
+  <= 10 min with resume.
+
+## Task 2: SIMULATED tracking (`src/tracking.py`, `simulate_tracking.py`)
+
+**Setup (all simulated).** 4 speeds (0.5, 1, 2, 4 px/frame) x 3 contrasts (alpha 1.0, 0.5, 0.35)
+x 8 sequences = 96 sequences of 60 frames. Each cell uses 8 different inpainted val backgrounds
+(fixed seed 20261031); the target is a val target (<= 150 px) moving at constant velocity with
+velocity noise 0.05 px/frame per frame; 25% of sequences get a second target (>= 12 px from the
+first at all times) to exercise association. Per frame: platform jitter (uniform +-1.5 px
+sub-pixel shift of the whole scene, target included), then temporal Gaussian noise sigma 2.
+Per-frame detection = the frozen pipeline (single process); per-frame candidates/areas/scores
+are cached in `outputs/cache/tracking/`. Cutoffs declared in advance: 0.8 (frozen), 0.5, 0.25;
+all three reported. Tracker: constant-velocity Kalman filter, Mahalanobis gate chi2 9.21 plus an
+8 px max jump, Hungarian (global nearest neighbour) association, confirm 3 of 5, delete after 5
+consecutive misses, coasting, new tentative tracks from unassigned detections. Parameters fixed
+a priori (single sanity check above, nothing changed). Metrics use a 3 px tolerance.
+
+Pooled over all 96 sequences (mean per sequence):
+
+| cutoff | det Pd | false det/frame | track Pd | false track-frames/frame | false confirmed tracks/seq | frames to confirm | continuity | ID switches/seq | RMSE px | sequences tracked |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 0.8 | 0.534 | 0.016 | 0.531 | 0.019 | 0.06 | 5.8 | 0.58 | 0.19 | 0.93 | 60% |
+| 0.5 | 0.638 | 0.176 | 0.633 | 0.189 | 0.51 | 3.7 | 0.67 | 0.15 | 0.89 | 70% |
+| 0.25 | 0.740 | 0.866 | 0.734 | 0.993 | 2.18 | 3.3 | 0.77 | 0.23 | 0.91 | 82% |
+
+SIMULATED, cutoff 0.8 (mean over 8 sequences per cell):
+
+| speed | alpha | det Pd | false det/frame | track Pd | false track-frames/frame | false confirmed tracks/seq | frames to confirm | continuity | ID switches | RMSE px | tracked |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 0.5 | 1 | 0.99 | 0.015 | 0.96 | 0.000 | 0.00 | 2.0 | 0.99 | 0.12 | 0.84 | 1.00 |
+| 0.5 | 0.5 | 0.46 | 0.000 | 0.44 | 0.000 | 0.00 | 5.4 | 0.46 | 0.12 | 0.86 | 0.50 |
+| 0.5 | 0.35 | 0.42 | 0.000 | 0.44 | 0.004 | 0.00 | 5.7 | 0.48 | 0.12 | 0.83 | 0.38 |
+| 1 | 1 | 0.96 | 0.002 | 0.94 | 0.006 | 0.00 | 2.6 | 0.98 | 0.12 | 0.77 | 1.00 |
+| 1 | 0.5 | 0.43 | 0.000 | 0.42 | 0.000 | 0.00 | 2.2 | 0.44 | 0.00 | 0.75 | 0.38 |
+| 1 | 0.35 | 0.43 | 0.008 | 0.43 | 0.019 | 0.12 | 9.2 | 0.51 | 0.25 | 1.11 | 0.50 |
+| 2 | 1 | 0.56 | 0.000 | 0.55 | 0.004 | 0.00 | 4.8 | 0.59 | 0.25 | 0.82 | 0.62 |
+| 2 | 0.5 | 0.33 | 0.127 | 0.34 | 0.129 | 0.50 | 7.5 | 0.36 | 0.12 | 1.21 | 0.38 |
+| 2 | 0.35 | 0.17 | 0.000 | 0.17 | 0.004 | 0.00 | 2.5 | 0.18 | 0.25 | 1.24 | 0.25 |
+| 4 | 1 | 0.74 | 0.004 | 0.74 | 0.035 | 0.00 | 8.6 | 0.84 | 0.25 | 0.97 | 1.00 |
+| 4 | 0.5 | 0.69 | 0.035 | 0.71 | 0.019 | 0.12 | 6.8 | 0.80 | 0.50 | 0.96 | 0.88 |
+| 4 | 0.35 | 0.22 | 0.000 | 0.23 | 0.004 | 0.00 | 12.8 | 0.27 | 0.12 | 1.06 | 0.38 |
+
+SIMULATED, cutoff 0.5 (mean over 8 sequences per cell):
+
+| speed | alpha | det Pd | false det/frame | track Pd | false track-frames/frame | false confirmed tracks/seq | frames to confirm | continuity | ID switches | RMSE px | tracked |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 0.5 | 1 | 1.00 | 0.075 | 0.97 | 0.033 | 0.12 | 2.0 | 1.00 | 0.00 | 0.82 | 1.00 |
+| 0.5 | 0.5 | 0.61 | 0.254 | 0.61 | 0.296 | 0.88 | 3.2 | 0.63 | 0.12 | 1.07 | 0.75 |
+| 0.5 | 0.35 | 0.48 | 0.365 | 0.47 | 0.415 | 0.62 | 2.8 | 0.50 | 0.00 | 0.80 | 0.38 |
+| 1 | 1 | 1.00 | 0.008 | 0.96 | 0.002 | 0.00 | 2.2 | 1.00 | 0.00 | 0.78 | 1.00 |
+| 1 | 0.5 | 0.44 | 0.127 | 0.42 | 0.121 | 0.12 | 2.0 | 0.44 | 0.00 | 0.74 | 0.38 |
+| 1 | 0.35 | 0.49 | 0.069 | 0.48 | 0.071 | 0.50 | 2.0 | 0.49 | 0.12 | 1.05 | 0.50 |
+| 2 | 1 | 0.68 | 0.277 | 0.67 | 0.319 | 1.00 | 4.8 | 0.73 | 0.38 | 0.88 | 0.75 |
+| 2 | 0.5 | 0.44 | 0.365 | 0.42 | 0.373 | 1.50 | 7.6 | 0.44 | 0.00 | 1.12 | 0.50 |
+| 2 | 0.35 | 0.34 | 0.113 | 0.37 | 0.129 | 0.12 | 6.0 | 0.41 | 0.25 | 0.98 | 0.50 |
+| 4 | 1 | 0.81 | 0.275 | 0.81 | 0.315 | 0.75 | 3.4 | 0.86 | 0.25 | 0.91 | 1.00 |
+| 4 | 0.5 | 0.88 | 0.179 | 0.89 | 0.171 | 0.38 | 5.4 | 0.98 | 0.25 | 0.81 | 1.00 |
+| 4 | 0.35 | 0.51 | 0.008 | 0.52 | 0.021 | 0.12 | 4.8 | 0.56 | 0.38 | 0.87 | 0.62 |
+
+SIMULATED, cutoff 0.25 (mean over 8 sequences per cell):
+
+| speed | alpha | det Pd | false det/frame | track Pd | false track-frames/frame | false confirmed tracks/seq | frames to confirm | continuity | ID switches | RMSE px | tracked |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 0.5 | 1 | 1.00 | 0.119 | 0.96 | 0.044 | 0.12 | 2.0 | 1.00 | 0.25 | 0.83 | 1.00 |
+| 0.5 | 0.5 | 0.70 | 0.750 | 0.68 | 0.779 | 1.12 | 4.1 | 0.72 | 0.38 | 1.05 | 0.88 |
+| 0.5 | 0.35 | 0.63 | 2.081 | 0.63 | 2.427 | 5.38 | 3.9 | 0.67 | 0.12 | 0.83 | 0.50 |
+| 1 | 1 | 1.00 | 0.088 | 0.96 | 0.121 | 0.12 | 2.0 | 1.00 | 0.00 | 0.78 | 1.00 |
+| 1 | 0.5 | 0.56 | 0.227 | 0.56 | 0.327 | 0.62 | 2.3 | 0.59 | 0.62 | 0.97 | 0.62 |
+| 1 | 0.35 | 0.56 | 0.371 | 0.55 | 0.360 | 1.12 | 6.0 | 0.59 | 0.25 | 1.19 | 0.75 |
+| 2 | 1 | 0.82 | 2.010 | 0.84 | 2.321 | 6.25 | 2.4 | 0.87 | 0.12 | 0.93 | 1.00 |
+| 2 | 0.5 | 0.61 | 0.865 | 0.62 | 1.067 | 2.25 | 6.7 | 0.66 | 0.00 | 1.05 | 0.75 |
+| 2 | 0.35 | 0.45 | 0.842 | 0.45 | 0.988 | 1.75 | 2.0 | 0.47 | 0.12 | 0.92 | 0.50 |
+| 4 | 1 | 0.87 | 2.148 | 0.87 | 2.546 | 5.62 | 2.1 | 0.90 | 0.50 | 0.88 | 1.00 |
+| 4 | 0.5 | 0.97 | 0.467 | 0.94 | 0.508 | 0.88 | 3.6 | 1.00 | 0.12 | 0.74 | 1.00 |
+| 4 | 0.35 | 0.73 | 0.431 | 0.74 | 0.433 | 0.88 | 3.4 | 0.78 | 0.25 | 0.86 | 0.88 |
+
+**Findings (simulated):**
+- **Temporal confirmation did not reduce false alarms here.** In every cell, false confirmed-track
+  frames per frame are about equal to the detector's false detections per frame (all points on the
+  diagonal of `outputs/figures/tracking_summary.png`). The reason is that the remaining false
+  detections are persistent: 65-66% of false detections at cutoffs 0.5/0.25 (39% at 0.8) have a
+  false detection within 5 px in the previous frame. They are fixed clutter (cloud edges, bright
+  structures) that the scene repeats every frame up to jitter, so a 3-of-5 rule confirms them like
+  targets. The flickering, noise-induced false detections that M-of-N removes are already rejected
+  by the classifier at these cutoffs.
+- **Target coverage: the tracker keeps what the detector finds, it does not add much.** Track Pd
+  equals detector Pd within 0.01 in every pooled row. Detection is nearly all-or-nothing per
+  sequence (a given target on a given background is either found in almost every frame or almost
+  never), so there are few short gaps for coasting to fill.
+- **Lower cutoff + tracker vs frozen detector:** cutoff 0.25 with the tracker covers 0.734 of
+  target-frames vs 0.534 for the frozen per-frame detector at 0.8, but at 0.99 false track-frames
+  per frame vs 0.016 (62x more). At equal or better target Pd, temporal confirmation does not
+  bring false alarms below the frozen per-frame detector in this simulation.
+- When a target is detected, tracking quality is good: confirmation after 3-6 frames on average
+  (the minimum is the 3rd frame), RMSE ~0.9 px, few ID switches (0.15-0.23 per sequence; mostly in
+  two-target and fast/dim sequences).
+- Contrast matters far more than speed: alpha 1.0 cells are tracked in most sequences, alpha 0.35
+  in far fewer; speed 4 still tracks when the detector fires, because the 8 px gate covers
+  4 px/frame plus jitter.
+- What would help (not done, would need new design choices): a motion test (minimum net
+  displacement over the confirmation window) or background registration to reject stationary
+  clutter; real IRST trackers use both.
+
+**Demos** (`outputs/figures/`, every frame captioned "SIMULATED sequence"):
+- **Decision:** the main demo was fixed in advance as sequence k=0 of the speed 2 / alpha 0.5 cell, but
+  that target is never detected (det Pd 0.00), so the video shows nothing being tracked. It is kept as
+  `tracking_demo_k0_undetected.{mp4,gif}` + `tracking_montage_k0_undetected.png`. The slide demo uses a
+  rule stated in `simulate_tracking.py`: the first sequence (by k) of that cell whose target is
+  detected in >= half the frames at cutoff 0.5 = k=2 (two targets, background Misc_254, target
+  from Misc_115, 36 px): det Pd 1.00, track Pd 0.97, continuity 1.00, confirmed at the 3rd frame,
+  0 ID switches, **4 false confirmed tracks** (bright cloud-edge clutter at the bottom of the frame,
+  visible as ID 4 in the montage). Files `tracking_demo.mp4`, `tracking_demo.gif`,
+  `tracking_montage.png`.
+- Fast, dim demo (speed 4, alpha 0.35, cutoff 0.5, k=0 as fixed): **partly tracked.** det Pd 0.74,
+  track Pd 0.69, continuity 0.72 after first confirmation (frame 3), 2 ID switches (the track was
+  lost and re-acquired under a new ID), 1 false confirmed track. Files
+  `tracking_demo_fast_dim.{mp4,gif}`, `tracking_montage_fast_dim.png`.
+- Videos are cropped to the target path +- 48 px and upscaled 3x so the target is visible.
+
+**Process note:** one 10-minute chunk of stage 1 overran the tool limit and kept running in the
+background while I started the next chunk, so for ~12 minutes two copies of the script ran at the
+same time (against the "no multiprocessing / one process" rule). Generation and detection are
+deterministic and cached per sequence, so any sequence computed twice was written with identical
+content; results are unaffected. Total detection time ~2.6 h (36-365 s per sequence).
