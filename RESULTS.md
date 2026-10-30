@@ -835,3 +835,42 @@ background while I started the next chunk, so for ~12 minutes two copies of the 
 same time (against the "no multiprocessing / one process" rule). Generation and detection are
 deterministic and cached per sequence, so any sequence computed twice was written with identical
 content; results are unaffected. Total detection time ~2.6 h (36-365 s per sequence).
+
+## Task 1: SIMULATED single-frame stress tests (`stress_tests.py`)
+
+All 108 val targets <= 150 px, 3 placements each on randomly chosen inpainted val backgrounds
+(seed 20261101, >= 8 px from the border) = 324 simulated images per setting, one target each.
+One factor varied at a time from the baseline (alpha 1.0, no noise, no blur, scale 1.0). Frozen
+pipeline (single process); "candidate Pd" = recall of the sigma-2.0 candidate stage before the
+rejector. Results `outputs/metrics/stress_results.csv`, figures `outputs/figures/stress_{alpha,noise,blur,scale}.png`.
+
+| SIMULATED sweep | value | Pd @0.8 | Fa @0.8 | Pd @0.5 | Fa @0.5 | candidate Pd (overlap) | baseline thr 25 Pd | baseline Fa |
+|---|---|---|---|---|---|---|---|---|
+| (baseline setting) | - | 0.846 | 11.4 | 0.883 | 145.0 | 0.954 | 0.889 | 3985 |
+| alpha | 0.75 | 0.809 | 9.1 | 0.833 | 142.8 | 0.951 | 0.818 | 3985 |
+| alpha | 0.5 | 0.710 | 9.8 | 0.753 | 145.3 | 0.935 | 0.698 | 3989 |
+| alpha | 0.35 | 0.574 | 9.6 | 0.657 | 145.0 | 0.920 | 0.491 | 3994 |
+| alpha | 0.25 | 0.401 | 9.5 | 0.500 | 146.1 | 0.895 | 0.219 | 3989 |
+| noise sigma | 2 | 0.778 | 5.3 | 0.830 | 120.6 | 0.957 | 0.886 | 4077 |
+| noise sigma | 4 | 0.645 | 5.2 | 0.756 | 80.4 | 0.954 | 0.914 | 4352 |
+| noise sigma | 8 | 0.386 | 0.0 | 0.552 | 33.0 | 0.954 | 0.935 | 6536 |
+| blur sigma | 0.7 | 0.815 | 11.2 | 0.846 | 144.9 | 0.954 | 0.843 | 3984 |
+| blur sigma | 1.4 | 0.713 | 10.9 | 0.753 | 144.9 | 0.929 | 0.707 | 3986 |
+| downscale | 0.75 | 0.799 | 36.8 | 0.861 | 190.7 | 0.954 | 0.861 | 5947 |
+| downscale | 0.5 | 0.738 | 129.4 | 0.818 | 373.9 | 0.929 | 0.849 | 9910 |
+
+**Findings (simulated):**
+- At the baseline setting the frozen pipeline finds 0.846 of inserted targets at cutoff 0.8 (Fa 11)
+  vs 0.889 for the baseline detector at Fa 3985 (350x more false-alarm pixels).
+- **Contrast:** Pd falls smoothly with alpha (0.846 -> 0.401 at alpha 0.25) while Fa stays flat; the
+  pipeline degrades more slowly than the baseline (0.401 vs 0.219 at alpha 0.25). Candidate recall
+  stays 0.90-0.95, so most losses are classifier rejections, not missed candidates.
+- **Noise is the weak point of the rejector.** Candidate recall is unchanged (0.954) at every noise
+  level, but Pd at 0.8 drops to 0.645 (sigma 4) and 0.386 (sigma 8): the classifier, trained on
+  clean SIRST images, scores noisy targets low. Its Fa also drops (to 0 at sigma 8) because it rejects
+  almost everything. The baseline keeps Pd 0.94 under noise, at Fa 4352-6536.
+- **Blur** (PSF 1.4 px): Pd 0.713, a moderate loss similar to alpha 0.5.
+- **Downscale** (range): Pd 0.799 / 0.738 at 0.75 / 0.5, and Fa grows 3-11x (clutter becomes
+  target-sized); still 45-160x below the baseline's Fa.
+- Cutoff 0.5 recovers 4-17 Pd points everywhere at ~10-15x higher Fa, consistent with the
+  post-test finding that 0.8 is a high cutoff.
