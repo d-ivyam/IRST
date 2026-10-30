@@ -1,16 +1,25 @@
 # Report notes: single-frame IRST small-target detection on SIRST (CPU only)
 
+Single-frame detection on SIRST, with simulated tracking and stress tests; no real video or
+second dataset.
+
 ## Headline result (held-out test split, run once)
 
 At the val-chosen cutoff 0.8, test Pd = 0.831 (133/160) and Fa = 72.5e-6, versus val Pd 0.964
 and Fa 27.3e-6. At matched Pd the pipeline still beats the baseline (Fa at Pd 0.95: 520 vs
 7393, 14.2x; at Pd 0.90: 109 vs 4256). The val-selected cutoff did not transfer.
 
-- **Relative criterion met:** at matched Pd the pipeline is 14.2x better (Pd 0.95).
-- **Absolute goal narrowly missed:** Fa <= ~480 at Pd >= 0.95 was the target; test gives 520.
-- **Operating point did not hold:** at the fixed val cutoff, test Pd is 0.831, not >= 0.95.
-- **Expected performance:** grouped 5-fold CV on train+val puts held-out Pd at cutoff 0.8 at
-  0.941 +/- 0.010 (see "Robustness analysis").
+- **Relative criterion likely met:** at matched Pd (selected using test labels, so a
+  curve comparison, not a deployable setting) the pipeline has 14.2x lower Fa at
+  Pd 0.95 (95% image-bootstrap interval 6.7x-100x; >=10x in 82% of resamples) and
+  39x at Pd 0.90 (10.2x-147x).
+- **Absolute goal inconclusive:** Fa 520 at Pd 0.95 (interval 57-1007) is compatible
+  with the ~480 goal and with values about twice as high.
+- **Operating point did not hold:** at the fixed val cutoff, test Pd is 0.831
+  (95% interval 0.749-0.905), not >= 0.95.
+- **Cross-validation is an upper bound, not an expectation:** held-out Pd at cutoff
+  0.8 is 0.941 +/- 0.010, but the cutoff, epochs, trees and ensemble were chosen on
+  val, which lies inside the train+val data. Test is the only unbiased estimate.
 
 Below, numbers are on the SIRST **validation** split (85 images, 110 targets) unless marked.
 Thresholds, cutoffs, filters and model settings were all chosen on val, so val numbers are
@@ -95,8 +104,7 @@ candidates without the area filter).
 - **CPU time per image** (single process, val mean): candidates 9.5 ms + features/GBM 54.7 ms +
   patches/CNN 153.8 ms = **~218 ms**. The GBM-only variant (Fa@0.95 160) needs ~46 ms/image.
 
-Test: run `python final_test.py` once. It prints the operating point at the val cutoff, the
-Pd-vs-Fa sweep and the baseline on the same split.
+Test was run once (`final_test.py`); results are in the headline and Robustness sections.
 
 ## Robustness analysis
 
@@ -191,15 +199,18 @@ used only for these counts.
 1. **Not leakage or near-duplicates.** Val and test are equally similar to train, and
    similarity does not predict performance.
 2. **Part of it is val selection.** The cutoff, CNN epoch, tree count and ensemble choice were
-   all picked on val. Cross-validation puts the expected held-out Pd at cutoff 0.8 at 0.941, about
+   all picked on val. Cross-validation puts the upper-bound held-out Pd at cutoff 0.8 at 0.941, about
    2 points below the val 0.964.
-3. **Most of it is the test split itself.** Test Pd 0.831 is about 11 points below the CV
-   expectation and below every fold (0.932-0.958). Binomial noise for 160 targets is about
-   +/-0.02; the image bootstrap above gives a wider test interval (0.749-0.905), which still
-   excludes 0.941, so this is not chance alone. The candidate stage transfers (test candidates reach
-   Pd 0.975), but true test targets score lower in the rejector. The misses cluster in a few
-   multi-target scenes (Misc_284 alone: 6 of 27). The baseline also finds test harder (thr 25:
-   Pd 0.913 vs 0.964 on val; Fa@0.95 7393 vs 4447).
+3. **Test is consistent with being a harder split.** Test Pd 0.831 is about 11 points below
+   the CV upper bound and below every fold (0.932-0.958). Binomial noise for 160 targets is
+   about +/-0.02; the image bootstrap above gives a wider test interval (0.749-0.905), which
+   excludes 0.941. The candidate stage transfers (test candidates reach Pd 0.975), but true test
+   targets score lower in the rejector.
+   - The baseline also degrades on test (thr 25: Pd 0.913 vs 0.964 on val; Fa@0.95 7393 vs 4447).
+   - The misses cluster in a few multi-target scenes (Misc_284 alone: 6 of 27).
+
+   This cannot be separated from the classifier fitting train/val-like data better than
+   test-like data.
 4. **The fixed cutoff is the fragile part. The ranking is not.** At matched Pd the pipeline beats
    the baseline in every fold and on test (14.2x at Pd 0.95; 27x pooled in CV). The cutoff, though,
    sits where Pd starts to fall, so the operating point moves a lot between splits.
@@ -240,7 +251,7 @@ The cutoffs 0.8, 0.5 and 0.25 were declared in advance (`simulate_tracking.py`).
   within 5 px in the next frame. A 3-of-5 rule confirms them like targets.
 - **The tracker did not raise Pd above the detector's.** Detection is nearly all-or-nothing per
   target-and-background pair, so there are few short gaps for coasting to fill.
-- **A lower cutoff plus the tracker is not a win.** It covers more target-frames (0.734 vs 0.534),
+- (Without the gate.) **A lower cutoff plus the tracker is not a win.** It covers more target-frames (0.734 vs 0.534),
   but with 0.993 false track-frames per frame: 53x the tracker's own rate at cutoff 0.8 (0.019),
   and 62x the frozen per-frame detector's false detections at 0.8 (0.016).
 - **Contrast matters more than speed.** At cutoff 0.5, alpha-1.0 targets are tracked in 75-100% of
@@ -249,8 +260,7 @@ The cutoffs 0.8, 0.5 and 0.25 were declared in advance (`simulate_tracking.py`).
   - Main demo (speed 2, alpha 0.5): both targets tracked, no ID switch, 4 false confirmed tracks
     on clutter.
   - Fast, dim demo (speed 4, alpha 0.35): only partly tracked. Track Pd 0.69 and 2 ID switches.
-- **Clutter rejection needs motion information.** A minimum-displacement test or background
-  registration would be needed (not done).
+- **Clutter rejection needs motion information:** added post hoc as the motion gate below.
 
 Figures:
 - `outputs/figures/tracking_summary.png`
@@ -266,10 +276,10 @@ sequences, same speeds/alphas/cutoffs). Results:
   0.085 -> 0.027; 0.25: 0.63 -> 0.19).
 - **Track Pd drops 1-2 points**, mostly at 0.5 px/frame (-4 to -6 points); faster targets lose
   nothing.
-- **Tracking now beats the per-frame detector.** At cutoff 0.5, tracker + gate gives track Pd 0.586
-  at 0.027 false track-frames per frame, vs Pd 0.477 at 0.023 for the frozen per-frame detector
-  at 0.8: about 11 points more Pd at a similar false-alarm rate. Temporal processing helps once
-  stationary clutter is rejected by motion.
+- Tracker + gate at cutoff 0.5 gives higher Pd than the per-frame detector at 0.8 at a
+  similar false-alarm rate (track Pd 0.586 at 0.027 false track-frames per frame vs 0.477 at
+  0.023: about 11 points). At cutoff 0.25 gated false track-frames are still 0.19 per frame,
+  so it is not a win there; only three cutoffs were run, so the matching is approximate.
 
 Limitation: this design change was made after seeing the first tracking results, on simulated
 sequences with static backgrounds. The 2 px threshold interacts with the simulated jitter
@@ -310,7 +320,7 @@ at a time, using the frozen pipeline (`stress_tests.py`, `outputs/metrics/stress
   - The candidate stage keeps 95% recall at every noise level.
   - The learned rejector, trained on clean SIRST, scores noisy targets low: Pd falls to 0.39 at
     sigma 8.
-  - The baseline keeps Pd 0.94 under noise, at 300-6500x the Fa.
+  - The baseline keeps Pd 0.91-0.94 under noise, flooded with false alarms, at 300-6500x the Fa.
 - **Blur and downscaling:** moderate losses. Downscaling raises Fa 3-11x as clutter becomes
   target-sized, but Fa stays far below the baseline's.
 
