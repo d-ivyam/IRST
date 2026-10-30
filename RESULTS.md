@@ -956,3 +956,68 @@ SIMULATED, new seeds, mean per sequence (all alphas pooled; 24 sequences per spe
 to the background while I started the next chunk, so two copies ran for a few minutes. This is the
 same slip as in Task 2. Sequences are deterministic and cached per sequence, so results are
 unaffected.
+
+## Bootstrap intervals over images and tracking-ratio check (read-only analysis)
+
+Nothing was changed: config, models, splits and pipeline are frozen, and nothing was tuned. Script
+`bootstrap_ci.py` (helpers `src/bootstrap.py`, tests `tests/test_bootstrap.py`).
+
+**Per-image results.** Earlier runs had not stored per-image counts (`similarity_diagnostic.py`
+computed them in memory only). They were recomputed with the frozen pipeline in a single process
+(`score_candidates(..., workers=0)`, same scores as `final_test.py`; this is not a rerun of
+`final_test.py`), and the script asserts they reproduce the recorded pooled numbers exactly:
+- val: 106/110, Fa 27.3;
+- test: 133/160, Fa 72.5;
+- test Fa@0.95: 519.6 (pipeline) and 7393.1 (baseline);
+- test Fa@0.90: 108.7 and 4256.3.
+
+The test sweep uses the same cutoff grid as `final_test.py` (401 cutoffs), and the baseline the
+same 15 thresholds. Test labels were used only to compute these counts. Stored for reuse:
+`outputs/metrics/per_image_final_{val,test}.csv` (cutoff 0.8) and
+`outputs/cache/bootstrap/per_image_{val,test}.npz` (with the per-image sweeps).
+
+**Bootstrap.** 10,000 resamples of images with replacement (seed 20261030 val, 20261031 test).
+Each resample is pooled exactly like the headline metrics: sum of detections over sum of targets,
+and FA pixels over pixels. Ratios at Pd use `fa_at_pd` on the resampled pipeline and baseline
+sweeps, on the same images (paired). Intervals are 95% percentile intervals; results are in
+`outputs/metrics/bootstrap_ci.csv`.
+
+| split | metric | point | 95% interval | notes |
+|---|---|---|---|---|
+| val | Pd @0.8 | 0.964 | 0.925-0.991 | |
+| val | Fa @0.8 (x1e-6) | 27.3 | 7.4-52.5 | |
+| test | Pd @0.8 | 0.831 | 0.749-0.905 | |
+| test | Fa @0.8 (x1e-6) | 72.5 | 26.3-129.5 | |
+| test | pipeline Fa@Pd0.95 | 519.6 | 57.3-1007 | Pd 0.95 never reached in 313/10000 resamples |
+| test | baseline Fa@Pd0.95 | 7393 | 3255-14488 | not reached in 9/10000 |
+| test | ratio Fa@Pd0.95 (baseline/pipeline) | 14.2x | 6.7x-100.5x | 9678 resamples where both reach 0.95 |
+| test | same, conservative | 14.2x | 0-100.5x | pipeline-unreached = 0, baseline-unreached = inf; P(>=10x) 0.819, P(>=1x) 0.969 |
+| test | pipeline / baseline Fa@Pd0.90 | 108.7 / 4256 | 27.0-492.6 / 2087-7929 | always reached |
+| test | ratio Fa@Pd0.90 | 39.1x | 10.2x-146.5x | P(>=10x) 0.978, P(>=1x) 1.000 |
+
+Reading:
+- **Val vs test.** The val and test Pd intervals do not overlap, and the CV expectation at
+  cutoff 0.8 (0.941) is above the test upper bound (0.905). The image-level test interval
+  (+/-0.08) is wider than a per-target binomial (about +/-0.06 at p 0.83) because misses cluster
+  (Misc_284), but the "harder test split" conclusion survives it.
+- **Absolute goal.** The test Fa@0.95 interval (57-1007) contains the ~480 goal, so "narrowly
+  missed" (520 vs 480) is within resampling noise in both directions.
+- **Relative criterion.** The 14.2x at Pd 0.95 is uncertain: its lower end is below 10x, and the
+  pipeline does not reach Pd 0.95 at all in 3.1% of resamples (max test Pd is 0.975). At Pd 0.90
+  the ratio is at least ~10x across the interval.
+
+**Tracking ratio check** (`outputs/metrics/tracking_results.csv`, 96 sequences per cutoff, mean
+per sequence):
+
+| cutoff | false track-frames/frame | detector false det/frame |
+|---|---|---|
+| 0.8 | 0.01875 | 0.01597 |
+| 0.5 | 0.18872 | 0.17622 |
+| 0.25 | 0.99340 | 0.86649 |
+
+- false-track-frames(0.25) / false-track-frames(0.8) = 0.99340 / 0.01875 = **53.0x**.
+- The "62x" quoted earlier is a different ratio: false track-frames at 0.25 over the frozen
+  per-frame detector's false detections at 0.8 (0.99340 / 0.01597 = 62.2x). That ratio is
+  correct, and RESULTS.md above labels it correctly.
+- The REPORT_NOTES sentence ("62x more false track-frames than the frozen detector at 0.8") could
+  be read as track-vs-track, so it now gives both ratios.

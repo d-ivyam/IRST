@@ -156,6 +156,36 @@ From the held-out fold sweeps (`outputs/figures/cv_cutoff_robustness.png`):
 - Cutoffs chosen on ~70-image inner splits range from 0.545 to 0.96, so a single small split is
   not enough to place the cutoff.
 
+### Bootstrap intervals over images (read-only)
+
+10,000 resamples of images with replacement (fixed seeds), frozen pipeline at cutoff 0.8, 95%
+percentile intervals (`bootstrap_ci.py`, `outputs/metrics/bootstrap_ci.csv`). Resampling images,
+not targets, keeps multi-target scenes such as Misc_284 together. The per-image counts were
+recomputed with the frozen pipeline and reproduce the recorded totals exactly; test labels were
+used only for these counts.
+
+| split | metric | point | 95% interval |
+|---|---|---|---|
+| val (85 images) | Pd | 0.964 | 0.925-0.991 |
+| val | Fa (x1e-6) | 27.3 | 7.4-52.5 |
+| test (128 images) | Pd | 0.831 | 0.749-0.905 |
+| test | Fa (x1e-6) | 72.5 | 26.3-129.5 |
+| test | pipeline Fa at Pd 0.95 | 520 | 57-1007 (pipeline misses Pd 0.95 in 3.1% of resamples) |
+| test | baseline Fa at Pd 0.95 | 7393 | 3255-14488 |
+| test | baseline/pipeline Fa ratio at Pd 0.95 | 14.2x | 6.7x-100x (resamples where both reach 0.95) |
+| test | same, unreached = failure | 14.2x | P(ratio >= 10x) = 0.82, P(ratio >= 1x) = 0.97 |
+| test | baseline/pipeline Fa ratio at Pd 0.90 | 39x | 10.2x-147x |
+
+- **Val and test operating points differ beyond resampling noise.** The intervals do not overlap,
+  and the CV expectation (0.941) lies above the test interval. Resampling images widens the test Pd
+  interval to about +/-0.08, wider than a per-target binomial, because misses cluster in a few
+  images. Even so, test is harder than val and CV suggest.
+- **"Narrowly missed" is not a meaningful distinction.** Test Fa at Pd 0.95 (520, interval
+  57-1007) is statistically compatible with the ~480 goal and with values twice as high.
+- **The ratio at Pd 0.95 is uncertain.** The 10x relative criterion holds in 82% of resamples, so
+  it is likely but not established at 95%. At Pd 0.90 the 10x gain holds across the interval
+  (lower end 10.2x), and the pipeline beats the baseline in every resample.
+
 ### What explains the val-to-test gap
 
 1. **Not leakage or near-duplicates.** Val and test are equally similar to train, and
@@ -165,7 +195,8 @@ From the held-out fold sweeps (`outputs/figures/cv_cutoff_robustness.png`):
    2 points below the val 0.964.
 3. **Most of it is the test split itself.** Test Pd 0.831 is about 11 points below the CV
    expectation and below every fold (0.932-0.958). Binomial noise for 160 targets is about
-   +/-0.02, so this is not chance alone. The candidate stage transfers (test candidates reach
+   +/-0.02; the image bootstrap above gives a wider test interval (0.749-0.905), which still
+   excludes 0.941, so this is not chance alone. The candidate stage transfers (test candidates reach
    Pd 0.975), but true test targets score lower in the rejector. The misses cluster in a few
    multi-target scenes (Misc_284 alone: 6 of 27). The baseline also finds test harder (thr 25:
    Pd 0.913 vs 0.964 on val; Fa@0.95 7393 vs 4447).
@@ -210,7 +241,8 @@ The cutoffs 0.8, 0.5 and 0.25 were declared in advance (`simulate_tracking.py`).
 - **The tracker did not raise Pd above the detector's.** Detection is nearly all-or-nothing per
   target-and-background pair, so there are few short gaps for coasting to fill.
 - **A lower cutoff plus the tracker is not a win.** It covers more target-frames (0.734 vs 0.534),
-  but at 62x more false track-frames than the frozen detector at 0.8.
+  but with 0.993 false track-frames per frame: 53x the tracker's own rate at cutoff 0.8 (0.019),
+  and 62x the frozen per-frame detector's false detections at 0.8 (0.016).
 - **Contrast matters more than speed.** At cutoff 0.5, alpha-1.0 targets are tracked in 75-100% of
   sequences and alpha-0.35 targets in 38-62%.
 - **Demo results:**

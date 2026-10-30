@@ -28,7 +28,7 @@ Constraints: no GPU (CPU only), about 1 month total (from late Oct 2026).
   and --method baseline|norm_contrast (default baseline); each method has its own threshold list
   and results file prefix in the METHODS dict
 - make_splits.py: fixed-seed (42) 50/20/30 split written to outputs/splits/{train,val,test}.txt
-- tests/: 100 tests, run with `python -m pytest tests -q`
+- tests/: 104 tests, run with `python -m pytest tests -q`
 - Older exploration scripts (analyze_components*, diagnose_*, compare/evaluate_component_filters, etc.)
   use pixel-level metrics only.
 
@@ -103,6 +103,9 @@ Likely cause: the target inflates its own window std. Next: ring background excl
     Misc_284 = 6 of 27); the ranking transfers, the fixed cutoff is the fragile part.
   - cross_validate.py (GBM-only, ungrouped) is an earlier exploratory version; cite the grouped one.
   - data_extra/ absent: generalization (Task D) not done.
+  - bootstrap_ci.py (read-only, 10k image resamples): Pd@0.8 val 0.964 [0.925, 0.991], test 0.831
+    [0.749, 0.905]; test Fa@0.95 520 [57, 1007]; ratio@0.95 14.2x [6.7, 100], P(>=10x) 0.82;
+    ratio@0.90 39x [10.2, 147]. Per-image counts: outputs/metrics/per_image_final_{val,test}.csv.
 - Known weakness: large (>100 px) targets missed by the centroid rule (fragmentation/merging);
   blob refinement (plan step 3) not done. data_extra/ (NUDT-SIRST, IRSTD-1k) not present.
 - Environment: sklearn/scipy/torch/LightGBM not installed; do not pip install without asking.
