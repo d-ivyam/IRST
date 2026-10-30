@@ -664,3 +664,35 @@ centroid within 3 px; **never a candidate** = no candidate overlaps it.
   fall just below 0.8, which is consistent with Task C (a cutoff around 0.75 would have kept most of
   the 0.6-0.8 group). The large-target fragmentation is the remaining structural issue (blob
   refinement, plan step 3).
+
+---
+
+# Simulation stage (tracking, stress tests, failure analysis), 2026-10-31
+
+Everything in this stage that uses `src/synthetic.py` is SIMULATED (SIRST has no video). The
+frozen pipeline (`final_config.json`, saved models) is used unchanged; nothing is retrained or
+tuned. Only val images are used as backgrounds and target sources (no train, no test).
+
+**Decision (no multiprocessing rule):** the frozen inference path (`src.pipeline.score_candidates`
+-> `src.rejector.build_candidates`) always used a multiprocessing Pool. I added a `workers=0`
+option that runs the same per-image job (`_candidate_job`) in a plain loop; the default is
+unchanged. Checked: scores identical to the pooled path on 6 val images. All simulation scripts
+call `score_candidates(..., workers=0)`.
+
+## Task 0: shared synthetic-data module (`src/synthetic.py`, tests in `tests/test_synthetic.py`)
+
+- `inpaint_background`: cv2.inpaint (Telea, radius 3) of the GT mask dilated by 3 px.
+- `extract_targets`: every val target with area <= 150 px, cropped with a 2 px margin: deviation
+  from the inpainted background (float), soft mask (hard GT mask, grown 1 px, feathered with a
+  0.7 px Gaussian, never below the hard mask), centroid, area, source image.
+- `insert(background, target, centre, alpha)`: adds alpha * deviation * soft at a sub-pixel
+  centre (cv2.warpAffine translation, bilinear) and returns the exact GT mask (warped coverage
+  > 0.5, at least one pixel).
+- Degradations: `add_noise` (Gaussian, sigma gray levels), `blur_target` (Gaussian PSF on the
+  target, total deviation kept, GT mask unchanged), `downscale` (INTER_AREA image, mask by
+  max-pooling), `shift_image` (sub-pixel platform jitter, reflected borders).
+- Library: 85 inpainted val backgrounds, 108 val targets <= 150 px (median area 19 px, median
+  peak deviation 85 gray levels, min 25).
+- Tests: alpha 0 returns the background; sub-pixel insertion keeps total deviation within 5%;
+  reinsertion at alpha 1 at the original position reproduces the GT mask exactly and the mean
+  target intensity within 2 gray levels; noise/blur/downscale behave as specified.

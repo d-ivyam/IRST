@@ -29,10 +29,14 @@ def signed_log(X):
     return np.sign(X) * np.log1p(np.abs(X))
 
 
-def score_candidates(samples, config):
-    """Return (candidate_sets, per-image probability arrays) for samples."""
+def score_candidates(samples, config, workers=None):
+    """Return (candidate_sets, per-image probability arrays) for samples.
+
+    workers=0 computes candidates sequentially (no multiprocessing); the
+    results are identical.
+    """
     candidate_sets = build_candidates(
-        samples, config["candidate_method"], config["candidate_threshold"])
+        samples, config["candidate_method"], config["candidate_threshold"], workers)
     rejector = config["rejector"]
 
     gbm = HistGBM.load(config["gbm_model"]) if "gbm" in rejector else None

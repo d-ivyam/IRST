@@ -26,8 +26,13 @@ def _candidate_job(job):
 
 def build_candidates(samples, method=CANDIDATE_METHOD,
                      threshold=CANDIDATE_THRESHOLD, workers=None):
-    """Per-image candidate components, features and overlap labels."""
+    """Per-image candidate components, features and overlap labels.
+
+    workers=0 runs the same per-image job sequentially in this process.
+    """
     jobs = [(name, image, mask, method, threshold) for name, image, mask in samples]
+    if workers == 0:
+        return [_candidate_job(job) for job in jobs]
     with Pool(workers) as pool:
         return pool.map(_candidate_job, jobs, chunksize=2)
 
