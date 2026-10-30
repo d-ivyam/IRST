@@ -585,7 +585,8 @@ cap; its near-zero Fa comes from a fold with few false components.)
 - **Held-out Pd at the fixed cutoff 0.8 is 0.941 +/- 0.010 (pooled 0.941), much closer to the val
   figure (0.964) than to the test figure (0.831).** All five folds are within 0.932-0.958. Val was
   optimistic by ~2 Pd points (selection on val), but test's 0.831 is ~11 points below what CV
-  predicts and below every fold (about 11 standard deviations of the fold spread).
+  predicts and below every fold. Binomial noise alone for 160 targets at Pd 0.94 is about
+  +/-0.019, so the test shortfall is ~6 binomial standard deviations: not chance alone.
 - **Fold-selected cutoffs vary widely:** 0.545-0.960 (mean 0.779 +/- 0.174), although inner-split Pd at
   the chosen cutoff is always 0.961-0.969. Held-out Pd at the fold-chosen cutoff is 0.960 +/- 0.027
   (0.937-1.000), but Fa at that cutoff varies 1000-fold (0.8-904). The cutoff rule is noisy with
@@ -594,3 +595,31 @@ cap; its near-zero Fa comes from a fold with few false components.)
   Pd 0.90 22.4 vs 2702 (121x), at Pd 0.85 5.9 vs 1816 (308x). Every fold beats the baseline by more
   than 9x at Pd 0.95 (min fold 0: 477 vs 7838, 16x) and by more than 23x at Pd 0.90. Test (14.2x at
   Pd 0.95, 39x at Pd 0.90) is at the low end of this range, consistent with a harder split.
+
+## Task C: cutoff robustness (from the Task B held-out folds only; read-only)
+
+`cutoff_robustness.py` -> `outputs/figures/cv_cutoff_robustness.png` (held-out Pd and Fa vs cutoff,
+thin line per fold, thick mean) and `outputs/metrics/cv_cutoff_ranges.csv`. No cutoff was applied
+to the test split.
+
+| mean held-out Pd | cutoff range | mean Fa over the range | mean Fa at the high end | lowest single-fold Pd in range |
+|---|---|---|---|---|
+| >= 0.95 | 0.000-0.770 | 775 | 166 (at 0.770) | 0.937 |
+| >= 0.90 | 0.000-0.960 | 641 | 22 (at 0.960) | 0.848 |
+
+- At the final cutoff 0.8 the mean held-out Pd is 0.941 (folds 0.932-0.958), mean Fa 149: 0.8 lies
+  just past the end of the mean-Pd >= 0.95 range (0.77). Fa falls steeply with the cutoff (166 at
+  0.77, 149 at 0.80, 22 at 0.96), while Pd sits on a broad plateau (0.94-0.98) from 0 to ~0.75 and
+  then drops in steps as single targets leave.
+- Even inside the >= 0.95 range a single fold can be at 0.937: with ~70 targets per fold, Pd >= 0.95
+  for one fold means at most 3 misses, so per-fold Pd near 0.95 is coarse.
+- Reading the plot: the Pd curves of all folds are flat for cutoffs below ~0.5 and start to drop
+  between 0.6 and 0.9, at different points per fold. That spread is why a cutoff chosen on one
+  ~70-image split lands anywhere from 0.55 to 0.96 (Task B).
+- If the cutoff had been chosen from these CV curves rather than from val alone, ~0.75 (mean Pd 0.95)
+  would have been the natural choice. This is noted only; the final configuration was not changed.
+
+## Task D: generalization
+
+Skipped: `data_extra/` does not exist, so NUDT-SIRST and IRSTD-1k could not be evaluated and
+`src/datasets.py` was not written.
