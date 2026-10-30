@@ -271,6 +271,9 @@ extended targets, which is the blob-merging/centroid issue above, not a sensitiv
 - Figures:
   - `outputs/figures/similarity_hist.png`: nearest-train similarity of train/val/test.
   - `outputs/figures/cv_cutoff_robustness.png`: held-out Pd and Fa vs cutoff, per CV fold and mean.
+  - `outputs/figures/qualitative/`: post-hoc correct detections, misses by cause, test false
+    alarms and Misc_284 (test misses: 23 rejected by classifier, 3 centroid off, 1 matching
+    conflict, 0 never a candidate; see RESULTS.md).
   - `outputs/figures/pd_fa_val.png`: Pd vs Fa (log axis), all runs.
   - `outputs/figures/pd_fa_val_key.png`: Pd vs Fa, ablation methods and the final pipeline.
 - Robustness tables: `outputs/metrics/cv_results.csv` (per fold), `cv_pooled.csv`,

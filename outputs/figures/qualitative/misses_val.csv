@@ -1,0 +1,5 @@
+image,target,gt_area,cause,near_score
+Misc_103.png,0,194,centroid off > 3 px,nan
+Misc_318.png,2,12,matching conflict,0.9993279625034133
+Misc_60.png,0,210,centroid off > 3 px,nan
+Misc_62.png,0,121,rejected by classifier,0.736409948364288

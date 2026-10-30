@@ -623,3 +623,44 @@ to the test split.
 
 Skipped: `data_extra/` does not exist, so NUDT-SIRST and IRSTD-1k could not be evaluated and
 `src/datasets.py` was not written.
+
+## Qualitative post-hoc diagnostic (frozen pipeline, cutoff 0.8; nothing changed)
+
+`qualitative.py`, `src/diagnostics.py` (tested). Figures in `outputs/figures/qualitative/`, every
+one marked "test, post-hoc diagnostic, not used for tuning" (the val figures carry the same
+mark): `correct_{val,test}.png` (6 fully correct images each: image, GT, surviving candidates),
+`misses_{val,test}_<cause>.png` (every missed target, grouped by cause),
+`false_alarms_test_1.png` (all 23 remaining test false alarms with area and score),
+`misc_284_test.png`. Tables: `misses_{val,test}.csv`, `false_alarms_test.csv`.
+
+Cause rules, applied in this order to each missed target: **rejected by classifier** = some
+candidate centroid is within 3 px but all such candidates score < 0.8; **matching conflict** = a kept
+candidate is within 3 px but the one-to-one matching gave it to another target (added so every miss
+has exactly one cause); **centroid off > 3 px** = candidates overlap the target but none has its
+centroid within 3 px; **never a candidate** = no candidate overlaps it.
+
+| split | targets | detected | never a candidate | rejected by classifier | centroid off > 3 px | matching conflict | FA components | FA pixels |
+|---|---|---|---|---|---|---|---|---|
+| val | 110 | 106 | 0 | 1 | 2 | 1 | 7 | 155 |
+| test | 160 | 133 | 0 | **23** | 3 | 1 | 23 | 617 |
+
+- **No target is lost at the candidate stage** in either split. On test, 23 of the 27 misses are
+  classifier rejections: 14 score 0.6-0.8 (just under the cutoff), 4 score 0.3-0.6 and 5 score
+  below 0.3. The rejected targets are mostly small (median GT area 12 px), plus a few large bright
+  blobs on cluttered backgrounds (Misc_393, Misc_411, Misc_45, Misc_88: 108-161 px, scores 0.66-0.73).
+- **Misc_284**: 1/7 detected. Six tiny, faint targets (4-10 px) in a smooth sky are all candidates
+  but score 0.06-0.79 (two at 0.76 and 0.79, just under the cutoff); only the bright 12 px target
+  scores 0.999.
+- **Centroid off > 3 px** (Misc_2 177 px, Misc_4 275 px, Misc_65 130 px): large extended targets
+  split into fragments. The fragments are kept, but each fragment's centroid is far from the target
+  centroid, so the target counts as missed **and** its fragments count as false alarms: 8 of the 23
+  test false-alarm components (212 of 617 FA pixels, 34%) lie on these GT targets. On val the same
+  cause covers 2 targets (Misc_103, Misc_60).
+- The other test false alarms are compact bright blobs on structures (a lattice tower in Misc_110,
+  5 components; edges in Misc_82, Misc_37, Misc_77), median area 23 px, scored 0.80-0.999.
+- Matching conflict (Misc_426 test, Misc_318 val): two targets close together share one kept
+  candidate.
+- Takeaway (not acted on): the test gap is mainly classifier scores for small/faint targets that
+  fall just below 0.8, which is consistent with Task C (a cutoff around 0.75 would have kept most of
+  the 0.6-0.8 group). The large-target fragmentation is the remaining structural issue (blob
+  refinement, plan step 3).

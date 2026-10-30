@@ -1,0 +1,28 @@
+image,target,gt_area,cause,near_score
+Misc_114.png,0,18,rejected by classifier,0.7864803451788974
+Misc_142.png,0,14,rejected by classifier,0.2366484585266021
+Misc_142.png,1,11,rejected by classifier,0.17662012709175068
+Misc_2.png,0,177,centroid off > 3 px,nan
+Misc_245.png,0,22,rejected by classifier,0.4304870269115423
+Misc_284.png,1,6,rejected by classifier,0.4526353934812509
+Misc_284.png,2,4,rejected by classifier,0.14785071257977506
+Misc_284.png,3,10,rejected by classifier,0.7599567836507117
+Misc_284.png,4,4,rejected by classifier,0.7851176089099434
+Misc_284.png,5,8,rejected by classifier,0.057619975198363635
+Misc_284.png,6,4,rejected by classifier,0.16644751666028967
+Misc_285.png,1,6,rejected by classifier,0.7062460148700349
+Misc_33.png,0,8,rejected by classifier,0.3227896453606832
+Misc_332.png,1,11,rejected by classifier,0.702876005646776
+Misc_378.png,0,12,rejected by classifier,0.75918161394293
+Misc_379.png,1,41,rejected by classifier,0.7367595794089457
+Misc_379.png,2,64,rejected by classifier,0.4168820154509625
+Misc_393.png,0,126,rejected by classifier,0.7284567284686014
+Misc_4.png,0,275,centroid off > 3 px,nan
+Misc_411.png,0,155,rejected by classifier,0.6626084206597381
+Misc_413.png,0,6,rejected by classifier,0.6088985883721623
+Misc_423.png,0,25,rejected by classifier,0.7421855661544615
+Misc_426.png,2,11,matching conflict,0.9993282009219924
+Misc_45.png,0,161,rejected by classifier,0.668090125641801
+Misc_65.png,0,130,centroid off > 3 px,nan
+Misc_88.png,0,108,rejected by classifier,0.7263974691648396
+Misc_92.png,0,48,rejected by classifier,0.774630768444559
