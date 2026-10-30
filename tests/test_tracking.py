@@ -74,3 +74,14 @@ def test_tracker_follows_noisy_detections():
     frames = [(p + rng.uniform(-1.5, 1.5, 2))[None] for p in path]
     m = sequence_metrics(path[:, None, :], frames, run_tracker(frames))
     assert m["tracked"] and m["id_switches"] == 0 and m["rmse"] < 2.0
+
+
+def test_motion_gate_hides_static_tracks_and_keeps_movers():
+    static = [np.array([[50.0, 50.0]]) for _ in range(30)]
+    moving = [p[None] for p in line(T=30, velocity=(1.0, 0.0))]
+    gate = {"motion_gate_px": 2.0}
+    assert any(run_tracker(static)[10:])                       # confirmed without the gate
+    assert not any(run_tracker(static, gate))                  # never reported with it
+    gated = run_tracker(moving, gate)
+    assert all(len(f) == 1 for f in gated[5:])                 # 1 px/frame passes after a few frames
+    assert run_tracker(moving) == run_tracker(moving, {"motion_gate_px": None})

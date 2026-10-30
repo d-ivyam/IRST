@@ -226,6 +226,24 @@ Figures:
   `tracking_montage_fast_dim.png`, and the undetected sequence fixed in advance,
   `tracking_demo_k0_undetected.*`.
 
+**Motion gate (post-hoc design change, SIMULATED).** Motivated by the result above, I added an
+optional gate: a confirmed track is reported only if it moved more than 2 px over the last 10
+frames (minimum declared in advance, not tuned). It was evaluated on new sequence seeds (96
+sequences, same speeds/alphas/cutoffs). Results:
+- **False track-frames per frame drop about 3x** at every cutoff (0.8: 0.027 -> 0.008; 0.5:
+  0.085 -> 0.027; 0.25: 0.63 -> 0.19).
+- **Track Pd drops 1-2 points**, mostly at 0.5 px/frame (-4 to -6 points); faster targets lose
+  nothing.
+- **Tracking now beats the per-frame detector.** At cutoff 0.5, tracker + gate gives track Pd 0.586
+  at 0.027 false track-frames per frame, vs Pd 0.477 at 0.023 for the frozen per-frame detector
+  at 0.8: about 11 points more Pd at a similar false-alarm rate. Temporal processing helps once
+  stationary clutter is rejected by motion.
+
+Limitation: this design change was made after seeing the first tracking results, on simulated
+sequences with static backgrounds. The 2 px threshold interacts with the simulated jitter
+(±1.5 px), and slow targets (< ~0.3 px/frame) would be suppressed. Details:
+`RESULTS.md` ("Motion gate"), `outputs/metrics/motion_gate_by_speed.csv`.
+
 *Limitations.*
 - **Simulated sequences.** The targets and the motion are simulated, by pasting real val targets
   into inpainted val backgrounds. There are no real sequences, so real target dynamics, sensor

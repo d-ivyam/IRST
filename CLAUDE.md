@@ -28,7 +28,7 @@ Constraints: no GPU (CPU only), about 1 month total (from late Oct 2026).
   and --method baseline|norm_contrast (default baseline); each method has its own threshold list
   and results file prefix in the METHODS dict
 - make_splits.py: fixed-seed (42) 50/20/30 split written to outputs/splits/{train,val,test}.txt
-- tests/: 99 tests, run with `python -m pytest tests -q`
+- tests/: 100 tests, run with `python -m pytest tests -q`
 - Older exploration scripts (analyze_components*, diagnose_*, compare/evaluate_component_filters, etc.)
   use pixel-level metrics only.
 
@@ -116,6 +116,9 @@ Likely cause: the target inflates its own window std. Next: ring background excl
   tracks = false detections (persistent clutter gets confirmed). Demos in outputs/figures/tracking_*.
 - Stress: Pd@0.8 0.846 clean; alpha 0.25 -> 0.40; noise sigma 8 -> 0.39 (candidates keep 0.95 recall,
   rejector fails on noise); blur 1.4 -> 0.71; downscale 0.5 -> 0.74 (Fa x11).
+- Motion gate (post-hoc, TRACKER["motion_gate_px"]=2.0 over 10 frames, default off; motion_gate_eval.py,
+  new seed 20261102): false track-frames/frame drop ~3x (0.5 cutoff: 0.085 -> 0.027) for 1-2 pts track Pd
+  (worst at 0.5 px/frame); cutoff 0.5 + tracker + gate: track Pd 0.586 vs per-frame detector at 0.8 Pd 0.477, similar FA.
 - Failure analysis (real): test misses 23 rejected by classifier, 3 centroid off, 1 conflict, 0 never candidate.
 
 ## Rules

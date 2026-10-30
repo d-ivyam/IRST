@@ -893,3 +893,66 @@ recall, and losses come from the rejector scoring faint, small or noisy targets 
 **Process note (Task 1):** after the stress test finished, I re-ran `stress_tests.py` many more times
 by mistake; those runs only reloaded the cache and reprinted the same table (no recomputation, no
 change to results).
+
+## Motion gate for the tracker (SIMULATED; post-hoc design change)
+
+**This is a post-hoc design change motivated by the earlier tracking result** (Task 2: persistent
+static clutter was confirmed like a target, so temporal confirmation did not reduce false alarms).
+It was not part of the original plan. To keep the evaluation honest:
+- the minimum, 2 px net displacement over the last 10 frames, was declared in advance and not tuned;
+- tracks younger than 10 frames use their whole history (also declared in advance);
+- the evaluation uses NEW sequences (seed 20261102; the earlier results used 20261031, the sanity
+  check 9001/9002), with the same speeds, alphas, cutoffs and 8 sequences per cell (96 sequences),
+  val images only.
+
+The gate only filters which confirmed tracks are reported (`src/tracking.py`,
+`TRACKER["motion_gate_px"]`, default None = off). The tracker's internal state is identical with
+and without it. The detector, `final_config.json`, models and splits are unchanged. Script
+`motion_gate_eval.py`; results `outputs/metrics/motion_gate_results.csv` (per sequence) and
+`motion_gate_by_speed.csv`.
+
+SIMULATED, new seeds, mean per sequence (all alphas pooled; 24 sequences per speed):
+
+| cutoff | speed px/frame | detector Pd | false det/frame | track Pd (no gate) | false track-frames/frame (no gate) | track Pd (gate 2 px) | false track-frames/frame (gate 2 px) |
+|---|---|---|---|---|---|---|---|
+| 0.8 | 0.5 | 0.477 | 0.040 | 0.478 | 0.046 | 0.439 | 0.014 |
+| 0.8 | 1 | 0.464 | 0.001 | 0.466 | 0.008 | 0.456 | 0.007 |
+| 0.8 | 2 | 0.460 | 0.051 | 0.450 | 0.052 | 0.448 | 0.009 |
+| 0.8 | 4 | 0.506 | 0.000 | 0.491 | 0.002 | 0.491 | 0.002 |
+| 0.8 | all | 0.477 | 0.023 | 0.471 | 0.027 | **0.458** | **0.008** |
+| 0.5 | 0.5 | 0.656 | 0.176 | 0.646 | 0.131 | 0.600 | 0.050 |
+| 0.5 | 1 | 0.609 | 0.124 | 0.600 | 0.069 | 0.586 | 0.028 |
+| 0.5 | 2 | 0.545 | 0.109 | 0.535 | 0.096 | 0.534 | 0.021 |
+| 0.5 | 4 | 0.636 | 0.042 | 0.624 | 0.044 | 0.624 | 0.008 |
+| 0.5 | all | 0.611 | 0.113 | 0.601 | 0.085 | **0.586** | **0.027** |
+| 0.25 | 0.5 | 0.770 | 0.775 | 0.759 | 0.723 | 0.702 | 0.215 |
+| 0.25 | 1 | 0.704 | 0.525 | 0.682 | 0.506 | 0.665 | 0.180 |
+| 0.25 | 2 | 0.706 | 0.677 | 0.695 | 0.776 | 0.694 | 0.226 |
+| 0.25 | 4 | 0.686 | 0.458 | 0.663 | 0.499 | 0.663 | 0.156 |
+| 0.25 | all | 0.716 | 0.609 | 0.700 | 0.626 | **0.681** | **0.194** |
+
+**Findings (simulated):**
+- **False alarms drop 3-4x.** The gate cuts false track-frames per frame by 3.2x at cutoff 0.8
+  (0.027 -> 0.008), 3.1x at 0.5 and 3.2x at 0.25, at every speed where there were false tracks.
+- **Small Pd cost overall.** Track Pd drops 1-2 points overall (0.471 -> 0.458 at 0.8; 0.601 -> 0.586
+  at 0.5; 0.700 -> 0.681 at 0.25). The cost is concentrated at 0.5 px/frame (-4 to -6 points): a slow
+  target moves only ~5 px in 10 frames, and young tracks need a few frames to clear 2 px. At 2 and
+  4 px/frame the cost is 0-0.2 points.
+- **With the gate, temporal processing now beats the per-frame detector.** At cutoff 0.5, tracker +
+  gate reaches track Pd 0.586 at 0.027 false track-frames per frame. The frozen per-frame detector
+  at 0.8 gives Pd 0.477 at 0.023 false detections per frame on the same sequences: about 11 points
+  more Pd at about the same false-alarm rate. (All cutoffs were declared in advance. Note that
+  "track Pd" and "detector Pd" use the same 3 px criterion but different objects.)
+- **Not everything is removed.** About 1/3 of the false track-frames remain: clutter that appears to
+  move more than 2 px over 10 frames because of jitter (+-1.5 px per frame) and centroid noise, and
+  false tracks on moving-looking clutter. The count of distinct false confirmed track IDs per
+  sequence hardly changes (e.g. 1.25 -> 1.20 at 0.25), because a gated track that is reported in even
+  one frame still counts once; the per-frame rate is the meaningful number.
+- **Different sequences.** The new-seed sequences are a different draw from the earlier ones
+  (no-gate track Pd 0.471 vs 0.531 at 0.8), so compare gate vs no gate within this table, not
+  across seeds.
+
+**Process note:** one 9-minute chunk of the detection stage did not stop at its timeout and was moved
+to the background while I started the next chunk, so two copies ran for a few minutes. This is the
+same slip as in Task 2. Sequences are deterministic and cached per sequence, so results are
+unaffected.

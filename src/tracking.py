@@ -23,6 +23,11 @@ TRACKER = {
     "confirm_m": 3,
     "confirm_n": 5,
     "delete_misses": 5,
+    # Optional motion gate (post-hoc design change, see RESULTS.md): report a confirmed
+    # track only if its filtered position moved more than motion_gate_px over the last
+    # motion_window frames (whole history for younger tracks). None = off.
+    "motion_gate_px": None,
+    "motion_window": 10,
 }
 
 BIG = 1e9
@@ -86,6 +91,7 @@ class Track:
         self.misses = 0
         self.confirmed = False
         self.age = 1
+        self.positions = [self.x[:2].copy()]
 
 
 class Tracker:
@@ -133,6 +139,7 @@ class Tracker:
                     self._update(self.tracks[i], detections[j])
 
         for i, t in enumerate(self.tracks):
+            t.positions.append(t.x[:2].copy())
             t.age += 1
             if i not in assigned_tracks:
                 t.history.append(False)
@@ -147,7 +154,16 @@ class Tracker:
                 self.next_id += 1
 
         return [(t.id, t.x[0], t.x[1], t.history[-1] is False)
-                for t in self.tracks if t.confirmed]
+                for t in self.tracks if t.confirmed and self._moving(t)]
+
+    def _moving(self, t):
+        gate = self.config["motion_gate_px"]
+        if gate is None:
+            return True
+        window = min(self.config["motion_window"], len(t.positions) - 1)
+        if window < 1:
+            return False
+        return float(np.linalg.norm(t.positions[-1] - t.positions[-1 - window])) > gate
 
     def _update(self, t, z):
         S = self.H @ t.P @ self.H.T + self.R
