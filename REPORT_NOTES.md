@@ -1,9 +1,20 @@
 # Report notes: single-frame IRST small-target detection on SIRST (CPU only)
 
-All numbers are on the SIRST **validation** split (85 images, 110 targets) unless marked.
+## Headline result (held-out test split, run once)
+
+At the val-chosen cutoff 0.8, test Pd = 0.831 (133/160) and Fa = 72.5e-6, versus val Pd 0.964
+and Fa 27.3e-6. At matched Pd the pipeline still beats the baseline (Fa at Pd 0.95: 520 vs
+7393, 14.2x; at Pd 0.90: 109 vs 4256). The val-selected cutoff did not transfer.
+
+- **Relative criterion met:** at matched Pd the pipeline is 14.2x better (Pd 0.95).
+- **Absolute goal narrowly missed:** Fa <= ~480 at Pd >= 0.95 was the target; test gives 520.
+- **Operating point did not hold:** at the fixed val cutoff, test Pd is 0.831, not >= 0.95.
+- **Expected performance:** grouped 5-fold CV on train+val puts held-out Pd at cutoff 0.8 at
+  0.941 +/- 0.010 (see "Robustness analysis").
+
+Below, numbers are on the SIRST **validation** split (85 images, 110 targets) unless marked.
 Thresholds, cutoffs, filters and model settings were all chosen on val, so val numbers are
-optimistic; the held-out test split (128 images) is evaluated once by `final_test.py`.
-Every step and decision is logged in `RESULTS.md`.
+optimistic. Every step and decision is logged in `RESULTS.md`.
 
 ## Setup
 
@@ -87,33 +98,84 @@ candidates without the area filter).
 Test: run `python final_test.py` once. It prints the operating point at the val cutoff, the
 Pd-vs-Fa sweep and the baseline on the same split.
 
-## Test result (held-out test split, run once)
+## Robustness analysis
 
-At the val-chosen cutoff 0.8, test Pd = 0.831 (133/160) and Fa = 72.5e-6, versus val Pd 0.964
-and Fa 27.3e-6. At matched Pd the pipeline still beats the baseline (Fa at Pd 0.95: 520 vs
-7393, 14.2x; at Pd 0.90: 109 vs 4256). The val-selected cutoff did not transfer.
+Why did the val-chosen cutoff not transfer, and how stable is the pipeline? Details in `RESULTS.md`
+("Post-test analysis, full instructions"). Nothing below changed the final configuration, models or
+pipeline; no test labels were used for tuning.
 
-- The 10x criterion holds at matched Pd (14.2x at Pd 0.95), but the absolute goal (Fa <= ~480 at
-  Pd >= 0.95) is narrowly missed (520), and the fixed val cutoff gives Pd 0.831, not >= 0.95.
-- The candidate stage transfers (test candidates: Pd 0.975, Pd_overlap 1.0, as on val); the
-  loss is in the learned rejector, whose scores for true targets are lower on test than on val.
-  Analysis of why, and of stability, is in `RESULTS.md` ("Post-test analysis").
+### Similarity to train (near-duplicate check)
 
-### Why the cutoff did not transfer, and how stable the pipeline is
+Nearest-train normalized cross-correlation of 64x64 grayscale thumbnails
+(`outputs/diagnostics/similarity_val_test.csv`, `outputs/figures/similarity_hist.png`):
 
-- **Not leakage.** Val and test are equally similar to train (nearest-train NCC of 64x64
-  thumbnails: mean 0.746 vs 0.708, 17.6% vs 17.2% of images above 0.90), and within val,
-  similarity to train does not predict performance (Task A in `RESULTS.md`).
-- **Val-driven selection plus small-sample noise.** On val, true targets score a median 0.999;
-  on test ~15% of detectable targets fall below the 0.8 cutoff. In a 3x5-fold study on
-  train+val (GBM-only, protocol replayed inside each fold), the chosen cutoff ranged from 0.012
-  to 0.93, held-out Pd at that cutoff ranged from 0.863 to 1.000 (>= 0.95 in only 40% of folds),
-  and high cutoffs (>= 0.85) caused the large drops (correlation 0.83). Test fits this pattern.
-- **Matched-Pd advantage holds.** Across folds the GBM beats the baseline at Pd 0.90 in every fold
-  (6.6x-308x, median 40x); at Pd 0.95 the median is 27x, with 5 of 14 folds below 10x. The test
-  result (14.2x at 0.95) is in range.
-- Recommendation for future work (not applied, test spent): pick the cutoff on pooled out-of-fold
-  scores over train+val with a larger Pd margin, and report cross-fold medians and ranges.
+| split | mean | median | p10 | p90 | > 0.95 | > 0.90 |
+|---|---|---|---|---|---|---|
+| train (vs other train) | 0.714 | 0.738 | 0.483 | 0.920 | 3.3% | 16.9% |
+| val | 0.746 | 0.773 | 0.521 | 0.922 | 3.5% | 17.6% |
+| test | 0.708 | 0.730 | 0.439 | 0.934 | 4.7% | 17.2% |
+
+Frozen pipeline at cutoff 0.8, images split at the combined val+test median similarity (0.752):
+
+| split | half | targets | Pd | Fa |
+|---|---|---|---|---|
+| val | high similarity | 67 | 0.955 | 22.2 |
+| val | low similarity | 43 | 0.977 | 34.2 |
+| test | high similarity | 82 | 0.756 | 78.0 |
+| test | low similarity | 78 | 0.910 | 67.8 |
+
+Val and test are equally similar to train, and in both splits the high-similarity half does
+worse, not better. **Similarity to train does not explain the gap.** Six of the 27 test misses
+come from one image (Misc_284, 7 targets).
+
+### Grouped 5-fold cross-validation on train+val (298 images, 372 targets)
+
+Near-duplicate groups (NCC >= 0.90) are kept within one fold. In each fold, the GBM and the
+CNN-with-features are retrained with the final procedure (no epoch reduction) on the fold's
+training images, with an inner group split for early stopping and cutoff selection. Fa is x1e-6.
+
+| held-out metric | mean +/- std over 5 folds | pooled over held-out folds | val | test |
+|---|---|---|---|---|
+| Pd at fixed cutoff 0.8 | **0.941 +/- 0.010** | 0.941 (350/372) | 0.964 | 0.831 |
+| Fa at fixed cutoff 0.8 | 149 +/- 130 | 150 | 27.3 | 72.5 |
+| cutoff chosen on fold training images (Pd >= 0.96 rule) | 0.779 +/- 0.174 (0.545-0.960) | | 0.80 | |
+| Pd at the fold-chosen cutoff | 0.960 +/- 0.027 | 0.960 | | |
+| Fa at the fold-chosen cutoff | 332 +/- 406 | 345 | | |
+| Fa at Pd 0.95 (pipeline / baseline) | 277 +/- 184 / 4704 +/- 1777 | 166 / 4452 (27x) | 22.6 / 4447 | 520 / 7393 (14.2x) |
+| Fa at Pd 0.90 (pipeline / baseline) | 49 +/- 48 / 2662 +/- 954 | 22 / 2702 (121x) | 5.8 / 2383 | 109 / 4256 (39x) |
+| Fa at Pd 0.85 (pipeline / baseline) | 6.9 +/- 6.4 / 1690 +/- 591 | 5.9 / 1816 (308x) | 5.5 / 1500 | |
+
+### Cutoff stability
+
+From the held-out fold sweeps (`outputs/figures/cv_cutoff_robustness.png`):
+- **Mean held-out Pd >= 0.95** holds for cutoffs 0-0.77; mean Fa over that range is 775, and 166
+  at its upper end.
+- **Mean held-out Pd >= 0.90** holds for cutoffs 0-0.96; mean Fa over that range is 641, and 22
+  at its upper end.
+- The final cutoff 0.8 sits just past the 0.95 range: held-out mean Pd there is 0.941.
+- Cutoffs chosen on ~70-image inner splits range from 0.545 to 0.96, so a single small split is
+  not enough to place the cutoff.
+
+### What explains the val-to-test gap
+
+1. **Not leakage or near-duplicates.** Val and test are equally similar to train, and
+   similarity does not predict performance.
+2. **Part of it is val selection.** The cutoff, CNN epoch, tree count and ensemble choice were
+   all picked on val. Cross-validation puts the expected held-out Pd at cutoff 0.8 at 0.941, about
+   2 points below the val 0.964.
+3. **Most of it is the test split itself.** Test Pd 0.831 is about 11 points below the CV
+   expectation and below every fold (0.932-0.958). Binomial noise for 160 targets is about
+   +/-0.02, so this is not chance alone. The candidate stage transfers (test candidates reach
+   Pd 0.975), but true test targets score lower in the rejector. The misses cluster in a few
+   multi-target scenes (Misc_284 alone: 6 of 27). The baseline also finds test harder (thr 25:
+   Pd 0.913 vs 0.964 on val; Fa@0.95 7393 vs 4447).
+4. **The fixed cutoff is the fragile part. The ranking is not.** At matched Pd the pipeline beats
+   the baseline in every fold and on test (14.2x at Pd 0.95; 27x pooled in CV). The cutoff, though,
+   sits where Pd starts to fall, so the operating point moves a lot between splits.
+
+Recommendation (not applied, because test is spent): choose the cutoff on pooled out-of-fold
+scores over train+val (about 0.75 here, mean Pd 0.95), report Pd/Fa as CV mean +/- std, and
+quote the test figures as a single draw from that distribution.
 
 ## What worked
 
@@ -207,8 +269,13 @@ extended targets, which is the blob-merging/centroid issue above, not a sensitiv
 ## Figures and files
 
 - Figures:
+  - `outputs/figures/similarity_hist.png`: nearest-train similarity of train/val/test.
+  - `outputs/figures/cv_cutoff_robustness.png`: held-out Pd and Fa vs cutoff, per CV fold and mean.
   - `outputs/figures/pd_fa_val.png`: Pd vs Fa (log axis), all runs.
   - `outputs/figures/pd_fa_val_key.png`: Pd vs Fa, ablation methods and the final pipeline.
+- Robustness tables: `outputs/metrics/cv_results.csv` (per fold), `cv_pooled.csv`,
+  `cv_fold_sweeps.csv`, `cv_cutoff_ranges.csv`, `similarity_outcomes.csv`,
+  `similarity_distribution.csv`, `outputs/diagnostics/similarity_val_test.csv`.
 - Tables: `outputs/metrics/summary_val.csv`, `ablation_val.csv`, `breakdown_val.csv`, and
   `results_NN_<name>_<split>.csv` (one per run).
 - Models: `src/models/gbm_multiscale_ring.json`, `src/models/tiny_cnn_features.npz`, plus

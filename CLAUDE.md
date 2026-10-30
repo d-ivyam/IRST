@@ -28,7 +28,7 @@ Constraints: no GPU (CPU only), about 1 month total (from late Oct 2026).
   and --method baseline|norm_contrast (default baseline); each method has its own threshold list
   and results file prefix in the METHODS dict
 - make_splits.py: fixed-seed (42) 50/20/30 split written to outputs/splits/{train,val,test}.txt
-- tests/: 71 tests, run with `python -m pytest tests -q`
+- tests/: 82 tests, run with `python -m pytest tests -q`
 - Older exploration scripts (analyze_components*, diagnose_*, compare/evaluate_component_filters, etc.)
   use pixel-level metrics only.
 
@@ -92,9 +92,17 @@ Likely cause: the target inflates its own window std. Next: ring background excl
   + GBM 160/9.5/0.631; + CNN 485/131/0.605; + CNN-features 17.9/10.2/0.656; final 22.6/5.8/0.665.
 - TEST DONE (spent; never rerun or tune on it): at cutoff 0.8 test Pd 0.831 (133/160), Fa 72.5e-6;
   matched Pd vs baseline: Fa@0.95 520 vs 7393 (14.2x), Fa@0.90 109 vs 4256.
-- Post-test analysis (RESULTS.md): no near-duplicate leakage (similarity_diagnostic.py); the cutoff is
-  unstable across folds (cross_validate.py, GBM-only: cutoff 0.01-0.93, held-out Pd 0.86-1.00);
-  matched-Pd advantage holds (median 40x at Pd 0.90).
+- Robustness analysis (RESULTS.md "full instructions"; REPORT_NOTES.md "Robustness analysis"):
+  - similarity_diagnostic.py: val/test equally similar to train (median NCC 0.773/0.730); high-similarity
+    halves do WORSE (test 0.756 vs 0.910 at cutoff 0.8) -> similarity/leakage does not explain the gap.
+  - cross_validate_grouped.py: grouped (NCC >= 0.90) 5-fold CV on train+val, full GBM + CNN-with-features
+    retrained per fold. Held-out Pd at cutoff 0.8 = 0.941 +/- 0.010 (closer to val 0.964 than test 0.831);
+    fold-chosen cutoffs 0.545-0.960; pooled Fa@Pd0.95 166 vs baseline 4452 (27x), Fa@Pd0.90 22 vs 2702.
+  - cutoff_robustness.py: mean held-out Pd >= 0.95 for cutoffs <= 0.77 (Fa 166 there); 0.8 is just past it.
+  - Explanation: ~2 pts val selection optimism + a harder test split (misses in a few multi-target scenes,
+    Misc_284 = 6 of 27); the ranking transfers, the fixed cutoff is the fragile part.
+  - cross_validate.py (GBM-only, ungrouped) is an earlier exploratory version; cite the grouped one.
+  - data_extra/ absent: generalization (Task D) not done.
 - Known weakness: large (>100 px) targets missed by the centroid rule (fragmentation/merging);
   blob refinement (plan step 3) not done. data_extra/ (NUDT-SIRST, IRSTD-1k) not present.
 - Environment: sklearn/scipy/torch/LightGBM not installed; do not pip install without asking.
