@@ -39,7 +39,7 @@ def mark(fig):
 
 def analyse(split, config):
     samples = load_split(split, allow_test=split == "test")
-    candidate_sets, scores = score_candidates(samples, config)
+    candidate_sets, scores = score_candidates(samples, config, workers=0)
     cutoff = config["cutoff"]
     images = []
     for (name, image, mask), c, s in zip(samples, candidate_sets, scores):

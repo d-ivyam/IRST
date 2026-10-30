@@ -874,3 +874,22 @@ rejector. Results `outputs/metrics/stress_results.csv`, figures `outputs/figures
   target-sized); still 45-160x below the baseline's Fa.
 - Cutoff 0.5 recovers 4-17 Pd points everywhere at ~10-15x higher Fa, consistent with the
   post-test finding that 0.8 is a high cutoff.
+
+## Task 3: failure analysis on real val/test (post-hoc, no tuning)
+
+Re-ran `qualitative.py` single process (`workers=0`); outputs in `outputs/figures/qualitative/`
+are unchanged from the previous qualitative entry (six correct detections per split, all misses
+by cause, all 23 test false alarms with area and score, `misc_284_test.png`; every figure marked
+"test, post-hoc diagnostic, not used for tuning").
+
+| split | targets | detected | never a candidate | rejected by classifier | centroid off > 3 px (large) | matching conflict | FA components | FA pixels |
+|---|---|---|---|---|---|---|---|---|
+| val | 110 | 106 | 0 | 1 | 2 | 1 | 7 | 155 |
+| test | 160 | 133 | 0 | 23 | 3 | 1 | 23 | 617 |
+
+The simulated stress tests point the same way as the real test misses: the candidate stage keeps
+recall, and losses come from the rejector scoring faint, small or noisy targets below 0.8.
+
+**Process note (Task 1):** after the stress test finished, I re-ran `stress_tests.py` many more times
+by mistake; those runs only reloaded the cache and reprinted the same table (no recomputation, no
+change to results).

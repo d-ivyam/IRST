@@ -177,6 +177,132 @@ Recommendation (not applied, because test is spent): choose the cutoff on pooled
 scores over train+val (about 0.75 here, mean Pd 0.95), report Pd/Fa as CV mean +/- std, and
 quote the test figures as a single draw from that distribution.
 
+## Simulated tracking
+
+**Everything in this section is SIMULATED: SIRST has no video.** Sequences of 60 frames were
+built from inpainted val backgrounds and val targets (`src/synthetic.py`). Each target moves at
+constant velocity (0.5/1/2/4 px/frame) with small velocity noise, at contrast alpha 1.0/0.5/0.35;
+25% of sequences have a second target. Every frame gets ±1.5 px platform jitter and temporal noise
+(sigma 2). There are 8 sequences per cell, 96 in total.
+
+The frozen detector ran on every frame. Its output was tracked with:
+- a constant-velocity Kalman filter;
+- gating by chi-square 99% plus an 8 px maximum jump;
+- Hungarian association;
+- 3-of-5 confirmation and deletion after 5 misses.
+
+The cutoffs 0.8, 0.5 and 0.25 were declared in advance (`simulate_tracking.py`).
+
+| cutoff | detector Pd | false det/frame | confirmed-track Pd | false track-frames/frame | false confirmed tracks/seq | sequences tracked |
+|---|---|---|---|---|---|---|
+| 0.8 | 0.534 | 0.016 | 0.531 | 0.019 | 0.06 | 60% |
+| 0.5 | 0.638 | 0.176 | 0.633 | 0.189 | 0.51 | 70% |
+| 0.25 | 0.740 | 0.866 | 0.734 | 0.993 | 2.18 | 82% |
+
+**Findings:**
+- **When a target is detected, it is tracked well:**
+  - confirmed after 3-6 frames;
+  - position RMSE about 0.9 px;
+  - 0.15-0.23 ID switches per sequence.
+- **Temporal confirmation did not reduce false alarms in this simulation.** The remaining false
+  detections are persistent clutter, such as cloud edges and bright structures: about 65% recur
+  within 5 px in the next frame. A 3-of-5 rule confirms them like targets.
+- **The tracker did not raise Pd above the detector's.** Detection is nearly all-or-nothing per
+  target-and-background pair, so there are few short gaps for coasting to fill.
+- **A lower cutoff plus the tracker is not a win.** It covers more target-frames (0.734 vs 0.534),
+  but at 62x more false track-frames than the frozen detector at 0.8.
+- **Contrast matters more than speed.** At cutoff 0.5, alpha-1.0 targets are tracked in 75-100% of
+  sequences and alpha-0.35 targets in 38-62%.
+- **Demo results:**
+  - Main demo (speed 2, alpha 0.5): both targets tracked, no ID switch, 4 false confirmed tracks
+    on clutter.
+  - Fast, dim demo (speed 4, alpha 0.35): only partly tracked. Track Pd 0.69 and 2 ID switches.
+- **Clutter rejection needs motion information.** A minimum-displacement test or background
+  registration would be needed (not done).
+
+Figures:
+- `outputs/figures/tracking_summary.png`
+- demos `tracking_demo.{mp4,gif}`, `tracking_montage.png`, `tracking_demo_fast_dim.*`,
+  `tracking_montage_fast_dim.png`, and the undetected sequence fixed in advance,
+  `tracking_demo_k0_undetected.*`.
+
+*Limitations.*
+- **Simulated sequences.** The targets and the motion are simulated, by pasting real val targets
+  into inpainted val backgrounds. There are no real sequences, so real target dynamics, sensor
+  noise and changing backgrounds are not represented.
+- **Easy conditions.** It is mostly a single target, and motion is constant velocity, the model
+  the tracker assumes. The backgrounds are static up to jitter, which is the worst case for
+  clutter persistence.
+- **Fixed settings.** The tracker parameters were fixed a priori with a single 2-seed sanity
+  check, and the three cutoffs were declared in advance. Nothing was tuned on the outcomes or on
+  test.
+- **Demo choice.** The main demo was re-chosen by a stated rule after the sequence fixed in
+  advance turned out to be undetected; that sequence is kept and reported.
+
+## Stress tests (simulated)
+
+**Everything in this section is SIMULATED.** The 108 val targets of 150 px or less were inserted
+3 times each into inpainted val backgrounds, giving 324 images per setting. One factor was changed
+at a time, using the frozen pipeline (`stress_tests.py`, `outputs/metrics/stress_results.csv`).
+
+| SIMULATED setting | Pd @0.8 | Fa @0.8 | Pd @0.5 | candidate Pd | baseline thr 25 Pd / Fa |
+|---|---|---|---|---|---|
+| original (alpha 1, clean) | 0.846 | 11.4 | 0.883 | 0.954 | 0.889 / 3985 |
+| alpha 0.5 / 0.25 | 0.710 / 0.401 | 9.8 / 9.5 | 0.753 / 0.500 | 0.935 / 0.895 | 0.698 / 0.219 |
+| noise sigma 4 / 8 | 0.645 / 0.386 | 5.2 / 0.0 | 0.756 / 0.552 | 0.954 / 0.954 | 0.914 / 0.935 |
+| blur sigma 1.4 | 0.713 | 10.9 | 0.753 | 0.929 | 0.707 |
+| downscale 0.75 / 0.5 | 0.799 / 0.738 | 36.8 / 129.4 | 0.861 / 0.818 | 0.954 / 0.929 | 0.861 / 0.849 |
+
+**Findings:**
+- **Contrast:** the pipeline degrades smoothly and more slowly than the baseline (0.401 vs 0.219 at
+  alpha 0.25).
+- **Noise is the main weakness.**
+  - The candidate stage keeps 95% recall at every noise level.
+  - The learned rejector, trained on clean SIRST, scores noisy targets low: Pd falls to 0.39 at
+    sigma 8.
+  - The baseline keeps Pd 0.94 under noise, at 300-6500x the Fa.
+- **Blur and downscaling:** moderate losses. Downscaling raises Fa 3-11x as clutter becomes
+  target-sized, but Fa stays far below the baseline's.
+
+Figures: `outputs/figures/stress_alpha.png`, `stress_noise.png`, `stress_blur.png`,
+`stress_scale.png`.
+
+*Limitations.*
+- **Simulated stress.** The targets are real val targets, but their placement, contrast scaling,
+  noise, blur and downscaling are simulated.
+- **One target, one factor.** There is one target per image, and the degradations are applied one
+  at a time with no combinations.
+- **Cutoffs and recall.** Cutoffs 0.8 and 0.5 were declared in advance; nothing was tuned or
+  retrained. Pd is relative to the 0.954 recall of the candidate stage on these insertions.
+
+## Failure analysis
+
+This is a post-hoc look at the real val and test results of the frozen pipeline at cutoff 0.8.
+Labels were used for diagnosis only; the figures are marked "test, post-hoc diagnostic, not used
+for tuning" (`outputs/figures/qualitative/`, `qualitative.py`).
+
+| split | targets | detected | never a candidate | rejected by classifier | centroid off > 3 px (large) | matching conflict | FA components |
+|---|---|---|---|---|---|---|---|
+| val | 110 | 106 | 0 | 1 | 2 | 1 | 7 |
+| test | 160 | 133 | 0 | 23 | 3 | 1 | 23 |
+
+**Findings:**
+- **No target is lost at the candidate stage.**
+- **Most test misses are classifier rejections**, 14 of them scoring 0.6-0.8. Most are small
+  (median 12 px), including six faint 4-10 px targets in Misc_284.
+- **Large fragmented targets fail twice.** Three large targets (130-275 px) break into fragments,
+  so they are missed, and their fragments make up 34% of the test false-alarm pixels.
+- **The remaining false alarms** are compact bright spots on structures such as towers and edges.
+- **The stress tests show the same pattern:** the rejector, not the candidate stage, limits Pd for
+  faint and noisy targets.
+
+*Limitations.*
+- **Post-hoc only.** The analysis was done after the single test run and used test labels for
+  diagnosis only. Nothing was tuned on test.
+- **Small numbers.** The counts are small (27 test misses) and from a single split.
+- **Rule-based causes.** The causes come from fixed rules (centroid within 3 px, overlap). A
+  "matching conflict" category was added so that every miss has exactly one cause.
+
 ## What worked
 
 1. **Ring background.** Leaving the central 5x5 block out of the background mean/std means a

@@ -28,7 +28,7 @@ Constraints: no GPU (CPU only), about 1 month total (from late Oct 2026).
   and --method baseline|norm_contrast (default baseline); each method has its own threshold list
   and results file prefix in the METHODS dict
 - make_splits.py: fixed-seed (42) 50/20/30 split written to outputs/splits/{train,val,test}.txt
-- tests/: 82 tests, run with `python -m pytest tests -q`
+- tests/: 99 tests, run with `python -m pytest tests -q`
 - Older exploration scripts (analyze_components*, diagnose_*, compare/evaluate_component_filters, etc.)
   use pixel-level metrics only.
 
@@ -106,6 +106,17 @@ Likely cause: the target inflates its own window std. Next: ring background excl
 - Known weakness: large (>100 px) targets missed by the centroid rule (fragmentation/merging);
   blob refinement (plan step 3) not done. data_extra/ (NUDT-SIRST, IRSTD-1k) not present.
 - Environment: sklearn/scipy/torch/LightGBM not installed; do not pip install without asking.
+
+## Simulation stage (2026-10-31; all SIMULATED, frozen pipeline, val images only)
+- src/synthetic.py (inpainted val backgrounds, target insertion, noise/blur/downscale);
+  src/tracking.py (Kalman CV + Hungarian + 3-of-5, TRACKER config); simulate_tracking.py (resumable,
+  cache outputs/cache/tracking/); stress_tests.py (cache outputs/cache/stress/); qualitative.py.
+- score_candidates(..., workers=0) = same inference without multiprocessing (identical scores).
+- Tracking (96 seqs): track Pd = detector Pd (0.53/0.64/0.74 at cutoffs 0.8/0.5/0.25); false confirmed
+  tracks = false detections (persistent clutter gets confirmed). Demos in outputs/figures/tracking_*.
+- Stress: Pd@0.8 0.846 clean; alpha 0.25 -> 0.40; noise sigma 8 -> 0.39 (candidates keep 0.95 recall,
+  rejector fails on noise); blur 1.4 -> 0.71; downscale 0.5 -> 0.74 (Fa x11).
+- Failure analysis (real): test misses 23 rejected by classifier, 3 centroid off, 1 conflict, 0 never candidate.
 
 ## Rules
 - Tune only on train/val. Run --split test once, at the very end.
