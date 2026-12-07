@@ -1,7 +1,5 @@
 """Small histogram gradient-boosting classifier in plain numpy.
-
-sklearn and LightGBM are not available in this environment, so this
-implements binary logistic boosting with depth-limited trees on
+this implements binary logistic boosting with depth-limited trees on
 quantile-binned features (the same idea as sklearn's
 HistGradientBoostingClassifier, without its refinements).
 """

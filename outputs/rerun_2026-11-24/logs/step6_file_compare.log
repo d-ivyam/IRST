@@ -1,0 +1,17 @@
+[2026-11-24 14:07:41] Compare re-run files with stored outputs
+outputs/rerun_2026-11-24/per_image_final_val.csv: 85 rows vs 85 stored; differing values: 0
+outputs/rerun_2026-11-24/per_image_final_test.csv: 128 rows vs 128 stored; differing values: 0
+outputs/rerun_2026-11-24/test_final_sweep.csv: 401 rows vs 401 stored; differing values: 0
+outputs/rerun_2026-11-24/test_baseline_sweep.csv: 15 rows vs 15 stored; differing values: 0
+outputs/rerun_2026-11-24/val_final_sweep.csv: 401 rows vs 401 stored; differing values: 0
+outputs/rerun_2026-11-24/bootstrap_ci.csv: 12 rows vs 12 stored; differing values: 10
+bootstrap_ci test | pipeline Fa@0.95 | point: stored 519.6229 vs rerun 519.6229049212321
+bootstrap_ci test | baseline Fa@0.95 | point: stored 7393.0786 vs rerun 7393.078566489569
+bootstrap_ci test | baseline/pipeline Fa@0.95 | point: stored 14.227776720387036 vs rerun 14.227776521149046
+bootstrap_ci test | baseline/pipeline Fa@0.95 | note: stored undefined when either curve does not reach the Pd vs rerun resamples where both curves reach the Pd
+bootstrap_ci test | baseline/pipeline Fa@0.95 (conservative) | point: stored 14.227776720387036 vs rerun 14.227776521149046
+bootstrap_ci test | pipeline Fa@0.90 | point: stored 108.72 vs rerun 108.72001516673595
+bootstrap_ci test | baseline Fa@0.90 | point: stored 4256.3004 vs rerun 4256.300442414066
+bootstrap_ci test | baseline/pipeline Fa@0.90 | point: stored 39.14919426048565 vs rerun 39.149189189189215
+bootstrap_ci test | baseline/pipeline Fa@0.90 | note: stored  vs rerun resamples where both curves reach the Pd
+bootstrap_ci test | baseline/pipeline Fa@0.90 (conservative) | point: stored 39.14919426048565 vs rerun 39.149189189189215

@@ -1,0 +1,7 @@
+[2026-11-24 14:04:20] Step 1: dataset check
+image files: 426  mask files: 427
+Misc_111 in images: False  in masks: True
+images without mask: []
+masks without image: ['misc_111']
+usable pairs: 426
+size mismatches / unreadable: none

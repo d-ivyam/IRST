@@ -1,0 +1,6 @@
+[2026-11-24 14:04:36] Step 2: split check
+names entering the shuffle: 426
+train: 213 images (stored: 213); added vs stored: none; removed vs stored: none
+val  : 85 images (stored: 85), 110 targets; added vs stored: none; removed vs stored: none
+test : 128 images (stored: 128), 160 targets; added vs stored: none; removed vs stored: none
+split identical to stored outputs/splits: True

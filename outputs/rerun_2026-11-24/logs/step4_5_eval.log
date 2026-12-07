@@ -1,0 +1,33 @@
+[2026-11-24 14:05:40] config: multiscale_ring > 2.0, rejector gbm_cnn_mean, cutoff 0.8
+[2026-11-24 14:05:41] val: 85 images; scoring with the frozen pipeline (single process)
+[2026-11-24 14:06:11] val: per-image pipeline sweep over 401 cutoffs (final_test.py grid)
+[2026-11-24 14:06:15] val: per-image baseline sweep over 15 thresholds
+[2026-11-24 14:06:20] val: final @ cutoff 0.8: Pd 0.9636 (106/110), Fa 27.3, IoU 0.587, nIoU 0.659
+[2026-11-24 14:06:20] val: baseline @ thr 25: Pd 0.9636 (106/110), Fa 4789.2, IoU 0.081, nIoU 0.487
+[2026-11-24 14:06:20] val: matched Pd 0.95: baseline Fa 4446.6, final Fa 22.6, ratio 196.52x
+[2026-11-24 14:06:20] val: matched Pd 0.90: baseline Fa 2383.1, final Fa 5.8, ratio 410.11x
+[2026-11-24 14:06:20] val: Pd at cutoff 0.8: 0.9636 95% CI [0.9245, 0.9914] (10000/10000 defined) 
+[2026-11-24 14:06:20] val: Fa (x1e-6) at cutoff 0.8: 27.29 95% CI [7.35, 52.49] (10000/10000 defined) 
+[2026-11-24 14:06:21] test: 128 images; scoring with the frozen pipeline (single process)
+[2026-11-24 14:07:07] test: per-image pipeline sweep over 401 cutoffs (final_test.py grid)
+[2026-11-24 14:07:10] test: per-image baseline sweep over 15 thresholds
+[2026-11-24 14:07:13] test: final @ cutoff 0.8: Pd 0.8313 (133/160), Fa 72.5, IoU 0.517, nIoU 0.598
+[2026-11-24 14:07:13] test: baseline @ thr 25: Pd 0.9125 (146/160), Fa 4884.3, IoU 0.086, nIoU 0.425
+[2026-11-24 14:07:13] test: matched Pd 0.95: baseline Fa 7393.1, final Fa 519.6, ratio 14.23x
+[2026-11-24 14:07:13] test: matched Pd 0.90: baseline Fa 4256.3, final Fa 108.7, ratio 39.15x
+[2026-11-24 14:07:13] test: Pd at cutoff 0.8: 0.8313 95% CI [0.7485, 0.9054] (10000/10000 defined) 
+[2026-11-24 14:07:13] test: Fa (x1e-6) at cutoff 0.8: 72.52 95% CI [26.31, 129.5] (10000/10000 defined) 
+[2026-11-24 14:07:14] test: pipeline Fa@0.95: 519.6 95% CI [57.32, 1007] (9687/10000 defined) 
+[2026-11-24 14:07:14] test: baseline Fa@0.95: 7393 95% CI [3255, 1.449e+04] (9991/10000 defined) 
+[2026-11-24 14:07:14] test: baseline/pipeline Fa@0.95: 14.23 95% CI [6.702, 100.5] (9678/10000 defined) resamples where both curves reach the Pd
+[2026-11-24 14:07:14] test: Fa@0.95 ratio, unreached counted as failure: P(ratio>=10) 0.8188; P(ratio>=1) 0.9687; P(pipeline unreached) 0.0313
+[2026-11-24 14:07:14] test: pipeline Fa@0.90: 108.7 95% CI [26.96, 492.6] (10000/10000 defined) 
+[2026-11-24 14:07:14] test: baseline Fa@0.90: 4256 95% CI [2087, 7929] (10000/10000 defined) 
+[2026-11-24 14:07:14] test: baseline/pipeline Fa@0.90: 39.15 95% CI [10.25, 146.5] (10000/10000 defined) resamples where both curves reach the Pd
+[2026-11-24 14:07:14] test: Fa@0.90 ratio, unreached counted as failure: P(ratio>=10) 0.9781; P(ratio>=1) 1.0000; P(pipeline unreached) 0.0000
+[2026-11-24 14:07:14] similarity: nearest-train NCC of 64x64 thumbnails (as similarity_diagnostic.py)
+[2026-11-24 14:07:15] similarity: val median 0.7728 (n 85)
+[2026-11-24 14:07:15] similarity: test median 0.7302 (n 128)
+[2026-11-24 14:07:16] timing: warm-up 5 images, then 85 val images
+[2026-11-24 14:07:32] timing: candidates_ms 5.3, features_gbm_ms 36.5, patches_cnn_ms 122.9, full_pipeline_ms 164.7, trees_alone_gbm_only_pipeline_ms 41.8, full_pipeline_p95_ms 719.8
+[2026-11-24 14:07:32] saved outputs\rerun_2026-11-24/results.json, bootstrap_ci.csv, *_sweep.csv, per_image_final_*.csv
